@@ -737,7 +737,8 @@ void StelMainView::resizeEvent(QResizeEvent* event)
 		rootItem->setSize(sz);
 		if(guiItem)
 			guiItem->setGeometry(QRectF(0.0,0.0,sz.width(),sz.height()));
-		if (StelApp::isInitialized()  && !isFullScreen())
+		// Keep the size of the normal window while maximized, so that it is restored when leaving the maximized state.
+		if (StelApp::isInitialized()  && !isFullScreen() && !isMaximized())
 		{
 			StelApp::immediateSave("video/screen_w", int(std::lround(sz.width() *devicePixelRatio())));
 			StelApp::immediateSave("video/screen_h", int(std::lround(sz.height()*devicePixelRatio())));
@@ -1667,9 +1668,33 @@ void StelMainView::moveEvent(QMoveEvent * event)
 		const qreal dpp = devicePixelRatio();
 		stelApp->setDevicePixelsPerPixel(dpp);
 
-		StelApp::immediateSave("video/screen_x", int(std::lround(pos.x()*dpp)));
-		StelApp::immediateSave("video/screen_y", int(std::lround(pos.y()*dpp)));
+		if (!isMaximized())
+		{
+			StelApp::immediateSave("video/screen_x", int(std::lround(pos.x()*dpp)));
+			StelApp::immediateSave("video/screen_y", int(std::lround(pos.y()*dpp)));
+		}
 	}
+}
+
+void StelMainView::changeEvent(QEvent* event)
+{
+	if (event->type() == QEvent::WindowStateChange && StelApp::isInitialized() && !isFullScreen())
+	{
+		StelApp::immediateSave("video/maximized", isMaximized());
+		if (isMaximized())
+		{
+			// The resize and move events of maximizing may arrive before the state change and have stored the maximized geometry.
+			// Store the normal geometry again, so that the window gets it back when it leaves the maximized state.
+			const QRect normalGeom = normalGeometry();
+			const QPoint framePos = normalGeom.topLeft() - (geometry().topLeft() - frameGeometry().topLeft());
+			const qreal dpp = devicePixelRatio();
+			StelApp::immediateSave("video/screen_w", int(std::lround(normalGeom.width()*dpp)));
+			StelApp::immediateSave("video/screen_h", int(std::lround(normalGeom.height()*dpp)));
+			StelApp::immediateSave("video/screen_x", int(std::lround(framePos.x()*dpp)));
+			StelApp::immediateSave("video/screen_y", int(std::lround(framePos.y()*dpp)));
+		}
+	}
+	QGraphicsView::changeEvent(event);
 }
 
 void StelMainView::closeEvent(QCloseEvent* event)

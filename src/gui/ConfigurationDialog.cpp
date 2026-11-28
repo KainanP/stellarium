@@ -1542,10 +1542,15 @@ void ConfigurationDialog::saveAllSettings()
 	{
 		QRect screenGeom = QGuiApplication::screens().at(screenNum)->geometry();
 
-		conf->setValue("video/screen_w", int(std::lround(mainWindow.size().width() * mainWindow.devicePixelRatio())));
-		conf->setValue("video/screen_h", int(std::lround(mainWindow.size().height() * mainWindow.devicePixelRatio())));
-		conf->setValue("video/screen_x", int(std::lround((mainWindow.x() - screenGeom.x()) * mainWindow.devicePixelRatio())));
-		conf->setValue("video/screen_y", int(std::lround((mainWindow.y() - screenGeom.y()) * mainWindow.devicePixelRatio())));
+		// A maximized window is restored maximized. Store the geometry of the normal window, which is used when leaving that state.
+		const bool maximized = mainWindow.isMaximized();
+		conf->setValue("video/maximized", maximized);
+		const QRect normalGeom = maximized ? mainWindow.normalGeometry() : mainWindow.geometry();
+		const QPoint frameOffset = mainWindow.geometry().topLeft() - mainWindow.frameGeometry().topLeft();
+		conf->setValue("video/screen_w", int(std::lround(normalGeom.width() * mainWindow.devicePixelRatio())));
+		conf->setValue("video/screen_h", int(std::lround(normalGeom.height() * mainWindow.devicePixelRatio())));
+		conf->setValue("video/screen_x", int(std::lround((normalGeom.x() - frameOffset.x() - screenGeom.x()) * mainWindow.devicePixelRatio())));
+		conf->setValue("video/screen_y", int(std::lround((normalGeom.y() - frameOffset.y() - screenGeom.y()) * mainWindow.devicePixelRatio())));
 	}
 
 	// clear the restore defaults flag if it is set.

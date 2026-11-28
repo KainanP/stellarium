@@ -247,6 +247,8 @@ protected:
 	//! Handle window resized events, and change the size of the underlying
 	//! QGraphicsScene to be the same
 	void resizeEvent(QResizeEvent* event) override;
+	//! Remember whether the window is maximized
+	void changeEvent(QEvent* event) override;
 	//! Wake up mouse cursor (if it was hidden)
 	void mouseMoveEvent(QMouseEvent *event) override;
 

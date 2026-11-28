@@ -511,7 +511,10 @@ int main(int argc, char **argv)
 		const int y = confSettings->value("video/screen_y", 0).toInt();
 		mainWin.move(screenGeom.x() + x/pixelRatio,
 			     screenGeom.y() + y/pixelRatio);
-		mainWin.show();
+		if (confSettings->value("video/maximized", false).toBool())
+			mainWin.showMaximized();
+		else
+			mainWin.show();
 	}
 
 	SplashScreen::finish(&mainWin);
