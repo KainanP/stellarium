@@ -231,6 +231,12 @@ void Observability::init()
             closeConnections();
         }
     });
+    // The plugin may already be enabled from the configuration file, which does not emit flagEnabledChanged().
+    if (flagEnabled)
+    {
+        createConnections();
+        recomputeData();
+    }
 }
 
 /////////////////////////////////////////////
@@ -608,7 +614,12 @@ void Observability::draw(StelCore* core)
 // Determine source observability (only if something changed):
 		if ((souChanged || yearChanged))
 		{
-             getObjectObservability();
+			// Zenith distance at the highest culmination of the year (the source can't be seen at all if it is
+			// below the horizon then). Set here because the "Today" field, which used to set it, is disabled.
+			culmAlt = qAbs(mylat-objectDec[0]);
+			for (int i=1; i<nDays; i++)
+				culmAlt = qMin(culmAlt, qAbs(mylat-objectDec[i]));
+			getObjectObservability();
 		}
 	} // Comes from the "else" with "!isMoon(objectSelection)"
 
@@ -1647,13 +1658,9 @@ void Observability::onLocationChanged(const StelLocation & location)
    ObserverLoc[1] = temp1 * std::sin(mylon);
    ObserverLoc[2] = currheight * std::sin(mylat);
 
-   updateSunMoonData();
-
-   // Force re-computation of ephemeris if the location changes
-   souChanged     = true;
-   configChanged  = false;
-
-   getObjectObservability();
+   // Re-compute the Sun's data and the ephemeris of the source in the next draw(), which also updates the
+   // source's daily positions for the new latitude before determining its observability.
+   configChanged  = true;
 }
 
 void Observability::recomputeData()
