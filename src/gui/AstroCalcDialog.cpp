@@ -79,6 +79,8 @@ using namespace QtCharts;
 #include "AstroCalcCustomStepsDialog.hpp"
 #include "ui_astroCalcDialog.h"
 
+#include <limits>
+
 #ifdef ENABLE_XLSX
 #include <xlsxdocument.h>
 #include <xlsxcellrange.h>
@@ -7056,6 +7058,20 @@ double AstroCalcDialog::findInitialStep(double startJD, double stopJD, QStringLi
 	return step;
 }
 
+double AstroCalcDialog::findMaxStepForMoon(const PlanetP& object1, const StelObjectP& object2)
+{
+	double period = 0.;
+	if (object2->getType()=="Planet")
+	{
+		const PlanetP planet2 = qSharedPointerCast<Planet>(object2);
+		if (planet2->getPlanetType()==Planet::isMoon && planet2->getParent()==object1)
+			period = planet2->getSiderealPeriod();
+		else if (object1->getPlanetType()==Planet::isMoon && object1->getParent()==planet2)
+			period = object1->getSiderealPeriod();
+	}
+	return period > 0. ? period / 10. : std::numeric_limits<double>::infinity();
+}
+
 QMap<double, double> AstroCalcDialog::findClosestApproach(PlanetP& object1, StelObjectP& object2, const double startJD, const double stopJD, const double maxSeparation, const int mode)
 {
 	QMap<double, double> separations;
@@ -7078,7 +7094,10 @@ QMap<double, double> AstroCalcDialog::findClosestApproach(PlanetP& object1, Stel
 	Q_ASSERT(objects.isEmpty());
 	objects.append(object1->getEnglishName());
 	objects.append(object2->getEnglishName());
-	double step0 = findInitialStep(startJD, stopJD, objects);
+	// A moon passes in front of its planet and behind it once per orbit each, so its closest approaches are only
+	// half an orbit apart. Steps of days would skip most of them for the inner moons (GH #4719).
+	const double maxStep = findMaxStepForMoon(object1, object2);
+	double step0 = qMin(findInitialStep(startJD, stopJD, objects), maxStep);
 	double step = step0;
 	double jd = startJD;
 	double prevDist = findDistance(jd, object1, object2, mode);
@@ -7091,7 +7110,7 @@ QMap<double, double> AstroCalcDialog::findClosestApproach(PlanetP& object1, Stel
 
 		double factor = qAbs((dist - prevDist) / dist);
 		if (factor > 10.)
-			step = step0 * factor / 10.;
+			step = qMin(step0 * factor / 10., maxStep);
 		else
 			step = step0;
 
