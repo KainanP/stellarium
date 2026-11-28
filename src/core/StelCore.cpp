@@ -814,21 +814,38 @@ void StelCore::setCurrentStelProjectorParams(const StelProjector::StelProjectorP
 
 void StelCore::lookAtJ2000(const Vec3d& pos, const Vec3d& aup)
 {
-	Vec3d f(j2000ToAltAz(pos, RefractionOff));
-	Vec3d up(j2000ToAltAz(aup, RefractionOff));
+	// Update the model view matrix
+	matAltAzModelView = lookAtModelView(j2000ToAltAz(pos, RefractionOff), j2000ToAltAz(aup, RefractionOff));
+	invertMatAltAzModelView = matAltAzModelView.inverse();
+}
+
+Mat4d StelCore::lookAtModelView(const Vec3d& dir, const Vec3d& aup)
+{
+	Vec3d f(dir);
+	Vec3d up(aup);
 	f.normalize();
 	up.normalize();
 
-	// Update the model view matrix
 	Vec3d s(f^up);	// y vector
+	if (s.normSquared() < 1e-24)
+	{
+		// f is parallel to up, so f^up gives no direction and normalizing it gives NaN (GH #4953).
+		// This happens e.g. when looking into the zenith before the up vector is set for it.
+		// Use the coordinate axis least aligned with f as up vector instead.
+		int axis = 0;
+		if (std::fabs(f[1]) < std::fabs(f[axis])) axis = 1;
+		if (std::fabs(f[2]) < std::fabs(f[axis])) axis = 2;
+		Vec3d axisUp(0.);
+		axisUp[axis] = 1.;
+		s = f^axisUp;
+	}
 	s.normalize();
 	Vec3d u(s^f);	// Up vector in AltAz coordinates
 	u.normalize();
-	matAltAzModelView.set(s[0],u[0],-f[0],0.,
-			      s[1],u[1],-f[1],0.,
-			      s[2],u[2],-f[2],0.,
-			      0.,0.,0.,1.);
-	invertMatAltAzModelView = matAltAzModelView.inverse();
+	return Mat4d(s[0],u[0],-f[0],0.,
+		     s[1],u[1],-f[1],0.,
+		     s[2],u[2],-f[2],0.,
+		     0.,0.,0.,1.);
 }
 
 //void StelCore::setMatAltAzModelView(const Mat4d& mat)

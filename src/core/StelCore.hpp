@@ -234,6 +234,10 @@ public:
 
 	//! Set vision direction
 	void lookAtJ2000(const Vec3d& pos, const Vec3d& up);
+	//! Compute the model view matrix that looks along @p dir with @p up pointing upwards (both in the same frame).
+	//! If @p dir and @p up are (anti)parallel, e.g. when looking into the zenith with the default up vector,
+	//! the coordinate axis least aligned with @p dir is used as up vector instead, so the matrix stays finite.
+	static Mat4d lookAtModelView(const Vec3d& dir, const Vec3d& up);
 	// Unused as of 24.1
 	//void setMatAltAzModelView(const Mat4d& mat);
 

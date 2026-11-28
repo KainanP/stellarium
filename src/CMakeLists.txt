@@ -854,6 +854,16 @@ IF(ENABLE_TESTING)
      ADD_TEST(testStelVertexArray testStelVertexArray)
      SET_TARGET_PROPERTIES(testStelVertexArray PROPERTIES FOLDER "src/tests")
 
+     SET(tests_testLookAt_SRCS
+          tests/testLookAt.hpp
+          tests/testLookAt.cpp
+     )
+     ADD_EXECUTABLE(testLookAt ${tests_testLookAt_SRCS})
+     TARGET_LINK_LIBRARIES(testLookAt ${TESTS_LIBRARIES})
+     ADD_DEPENDENCIES(buildTests testLookAt)
+     ADD_TEST(testLookAt testLookAt)
+     SET_TARGET_PROPERTIES(testLookAt PROPERTIES FOLDER "src/tests")
+
      SET(tests_testDeltaT_SRCS
           tests/testDeltaT.hpp
           tests/testDeltaT.cpp
