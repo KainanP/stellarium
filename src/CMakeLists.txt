@@ -854,6 +854,16 @@ IF(ENABLE_TESTING)
      ADD_TEST(testStelVertexArray testStelVertexArray)
      SET_TARGET_PROPERTIES(testStelVertexArray PROPERTIES FOLDER "src/tests")
 
+     SET(tests_testWideLines_SRCS
+          tests/testWideLines.hpp
+          tests/testWideLines.cpp
+     )
+     ADD_EXECUTABLE(testWideLines ${tests_testWideLines_SRCS})
+     TARGET_LINK_LIBRARIES(testWideLines ${TESTS_LIBRARIES})
+     ADD_DEPENDENCIES(buildTests testWideLines)
+     ADD_TEST(testWideLines testWideLines)
+     SET_TARGET_PROPERTIES(testWideLines PROPERTIES FOLDER "src/tests")
+
      SET(tests_testDeltaT_SRCS
           tests/testDeltaT.hpp
           tests/testDeltaT.cpp

@@ -2735,31 +2735,34 @@ void StelPainter::enableClientStates(bool vertex, bool texture, bool color, bool
 	normalArray.enabled = normal;
 }
 
-void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, int count, int offset,
-													 const Mat4f& projMat, const DrawingMode mode)
+std::vector<Vec4f> StelPainter::computeWideLineTriangles(const float* lineVertData, const int vertexSize, const int count,
+                                                         const Mat4f& projMat, const Vec2f& viewportSize,
+                                                         const float lineWidth, const DrawingMode mode)
 {
-	if(count < 2) return;
-
-	GLint viewport[4] = {};
-	glGetIntegerv(GL_VIEWPORT, viewport);
-	const auto viewportSize = Vec2f(viewport[2], viewport[3]);
-
 	std::vector<Vec4f> newVertices;
+	if(count < 2) return newVertices;
+
 	if(mode == LineStrip)
 		newVertices.reserve((count-1)*6);
 	else
 		newVertices.reserve(count*6);
 	newVertices.resize((count-1)*6);
-	Q_ASSERT(vertexArray.type == GL_FLOAT);
-	const auto lineVertData = static_cast<const float*>(vertexArray.pointer) + vertexArray.size*offset;
 	const int step = mode==Lines ? 2 : 1;
 	const bool connected = mode!=Lines;
 	Vec2f prevV1aNDC, prevV1bNDC, prevLineDirNDC;
+
+	// Joints are mitered, but a miter grows without bound as the polyline folds back on itself
+	// (e.g. an orbit seen edge-on, GH #4328). Like SVG's stroke-miterlimit, sharper joints are
+	// beveled instead. With miterLimit=4 the miter tip is at most 2*lineWidth from the joint vertex.
+	constexpr float miterLimit = 4;
+	const float maxMiterExtension = 0.5f*lineWidth * std::sqrt(miterLimit*miterLimit - 1); // in pixels
+	std::vector<Vec4f> bevelVertices;
+	enum class Joint { Inner, Miter, Bevel };
 	for(int n = 0; n < count-1; n += step)
 	{
 		Vec4f in0;
 		Vec4f in1;
-		switch(vertexArray.size)
+		switch(vertexSize)
 		{
 		case 4:
 			in0 = Vec4f(lineVertData+4*(n+0));
@@ -2793,7 +2796,7 @@ void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, i
 		const Vec2f lineDir2d = normalize(lineDirNDC * viewportSize);
 		const Vec2f perpendicularDir2d = Vec2f(-lineDir2d[1], lineDir2d[0]);
 
-		const Vec2f offset2d = (Vec2f(glState.lineWidth) / viewportSize) * perpendicularDir2d;
+		const Vec2f offset2d = (Vec2f(lineWidth) / viewportSize) * perpendicularDir2d;
 
 		// 2D NDC of the new pairs (a,b) of vertices for each input vertex (0,1)
 		      Vec2f v0aNDC = Vec2f(ndc0.v) + offset2d;
@@ -2803,7 +2806,7 @@ void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, i
 
 		if(connected && n > 0) // at n==0 we initialize prevV1{a,b}XY
 		{
-			const auto processLineSide = [lineDirNDC,prevLineDirNDC](const Vec2f& prevV1, Vec2f& currV0) -> bool
+			const auto processLineSide = [lineDirNDC,prevLineDirNDC,viewportSize,maxMiterExtension](const Vec2f& prevV1, Vec2f& currV0) -> Joint
 			{
 				// Find prevT and currT for which prevV1+prevLineDirNDC*prevT==currV0+lineDirNDC*currT.
 				// This will define the intersection point of the line side.
@@ -2816,15 +2819,27 @@ void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, i
 				if(prevT > 0 && currT < 0)
 				{
 					// This is the outer corner of a joint. Extrapolate beginning
-					// of the current line back to the intersection.
-					currV0 += lineDirNDC*currT;
-					return true;
+					// of the current line back to the intersection, unless it's too far.
+					const Vec2f extension = lineDirNDC*currT;
+					if((extension*viewportSize*0.5f).norm() > maxMiterExtension)
+						return Joint::Bevel;
+					currV0 += extension;
+					return Joint::Miter;
 				}
-				return false;
+				return Joint::Inner;
+			};
+			// Fill the outer corner of a joint with a triangle instead of a miter
+			const auto addBevel = [&bevelVertices,&ndc0,&clip0](const Vec2f& prevV1, const Vec2f& currV0)
+			{
+				for(const Vec2f& v : {prevV1, currV0, Vec2f(ndc0.v)})
+					bevelVertices.emplace_back(v[0]*clip0[3], v[1]*clip0[3], clip0[2], clip0[3]);
 			};
 
 			// Process one side of the line (we call it A)
-			if(processLineSide(prevV1aNDC, v0aNDC))
+			const Joint jointA = processLineSide(prevV1aNDC, v0aNDC);
+			if(jointA == Joint::Bevel)
+				addBevel(prevV1aNDC, v0aNDC);
+			else if(jointA == Joint::Miter)
 			{
 				// Extrapolate the previous line end forward to the intersection
 				newVertices[6*(n-1)+2][0] = v0aNDC[0]*clip0[3];
@@ -2834,7 +2849,10 @@ void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, i
 			}
 
 			// Process the second side of the line (we call it B)
-			if(processLineSide(prevV1bNDC, v0bNDC))
+			const Joint jointB = processLineSide(prevV1bNDC, v0bNDC);
+			if(jointB == Joint::Bevel)
+				addBevel(prevV1bNDC, v0bNDC);
+			else if(jointB == Joint::Miter)
 			{
 				// Extrapolate the previous line end forward to the intersection
 				newVertices[6*(n-1)+5][0] = v0bNDC[0]*clip0[3];
@@ -2878,6 +2896,24 @@ void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, i
 		newVertices.push_back(newVertices[lastN]);
 		newVertices.push_back(newVertices[1]);
 	}
+	newVertices.insert(newVertices.end(), bevelVertices.begin(), bevelVertices.end());
+	return newVertices;
+}
+
+void StelPainter::drawFixedColorWideLinesAsQuads(const ArrayDesc& vertexArray, int count, int offset,
+													 const Mat4f& projMat, const DrawingMode mode)
+{
+	if(count < 2) return;
+
+	GLint viewport[4] = {};
+	glGetIntegerv(GL_VIEWPORT, viewport);
+	const auto viewportSize = Vec2f(viewport[2], viewport[3]);
+
+	Q_ASSERT(vertexArray.type == GL_FLOAT);
+	const auto lineVertData = static_cast<const float*>(vertexArray.pointer) + vertexArray.size*offset;
+	const auto newVertices = computeWideLineTriangles(lineVertData, vertexArray.size, count, projMat,
+	                                                  viewportSize, glState.lineWidth, mode);
+
 	vao->bind();
 	verticesVBO->bind();
 

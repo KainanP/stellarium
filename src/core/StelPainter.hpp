@@ -21,6 +21,7 @@
 #define STELPAINTER_HPP
 
 #include <memory>
+#include <vector>
 #include "StelOpenGL.hpp"
 #include "VecMath.hpp"
 #include "StelSphereGeometry.hpp"
@@ -350,6 +351,14 @@ public:
 	//! Link an opengl program and show a message in case of error or warnings.
 	//! @return true if the link was successful.
 	static bool linkProg(class QOpenGLShaderProgram* prog, const QString& name);
+
+	//! Compute the triangles (6 clip-space vertices per segment) that draw lines of width @p lineWidth pixels.
+	//! This is used where glLineWidth() can't draw wide lines (Core profile, OpenGL ES).
+	//! @param lineVertData @p count vertices of @p vertexSize floats each.
+	//! @param mode Lines, LineStrip or LineLoop.
+	static std::vector<Vec4f> computeWideLineTriangles(const float* lineVertData, int vertexSize, int count,
+	                                                   const Mat4f& projMat, const Vec2f& viewportSize,
+	                                                   float lineWidth, DrawingMode mode);
 
 private:
 	friend class StelTextureMgr;
