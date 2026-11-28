@@ -330,6 +330,9 @@ void Landscape::drawHorizonLine(StelCore* core, StelPainter& painter)
 	transfo->combine(Mat4d::zrotation(static_cast<double>(-angleRotateZOffset)));
 	const StelProjectorP prj = core->getProjection(transfo);
 	painter.setProjector(prj);
+	// Wide lines are drawn as triangles built in screen space. Their winding does not follow a flipped view,
+	// so they would be culled as back faces with exactly one of the flip buttons on (GH #4104).
+	painter.setCullFace(false);
 	painter.setLineSmooth(true);
 	painter.setBlending(true);
 	painter.setColor(horizonPolygonLineColor, landFader.getInterstate());
@@ -431,6 +434,8 @@ void Landscape::drawLabels(StelCore* core, StelPainter *painter)
 	const StelProjectorP prj = core->getProjection(StelCore::FrameAltAz, StelCore::RefractionOff);
 	const float ppx = static_cast<float>(core->getCurrentStelProjectorParams().devicePixelsPerPixel);
 	painter->setProjector(prj);
+	// Text and wide lines are drawn as triangles built in screen space: never cull them (GH #4104).
+	painter->setCullFace(false);
 	QFont font=QGuiApplication::font();
 	font.setPixelSize(fontSize);
 	painter->setFont(font);
