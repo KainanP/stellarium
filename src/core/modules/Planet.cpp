@@ -3802,6 +3802,45 @@ double Planet::getSpheroidAngularRadius(const StelCore* core) const
 	return std::atan2(equatorialRadius*sphereScale,getJ2000EquatorialPos(core).norm()) * M_180_PI;
 }
 
+namespace
+{
+// Whether the disk of a sphere of radius rad (AU) centred at pos (J2000, AU from the observer) reaches into the viewport.
+bool diskReachesViewport(const StelCore* core, const Vec3d& pos, const double rad)
+{
+	const double dist = pos.norm();
+	if (rad >= dist)
+		return true; // we are inside the sphere
+	// The disk covers a cap of angular radius asin(rad/dist) around the direction to the centre.
+	// (Planet::draw() tests the centre with the radius atan(rad/dist) at the projection centre, which the projection may stretch near the edge.)
+	const Vec3d n = pos/dist;
+	const double sinRadius = rad/dist;
+	const double cosRadius = std::sqrt(1.-sinRadius*sinRadius);
+	const SphericalCap diskCap(n, cosRadius);
+	const StelProjectorP prj = core->getProjection(StelCore::FrameJ2000);
+	// Quick reject. The bounding cap encloses the whole viewport and more (e.g. around its corners), so this alone is not enough:
+	// a bright planet drawn just off screen would still darken the view through luminance adaptation.
+	if (!prj->getBoundingCap().intersects(diskCap))
+		return false;
+	// The disk covers the centre of the view?
+	const Vec2d centre = prj->getViewportCenter();
+	Vec3d centreDir;
+	if (prj->unProject(centre[0], centre[1], centreDir) && diskCap.contains(centreDir))
+		return true;
+	// Is some point of the limb on screen? 32 samples miss at most a sliver of a corner.
+	Vec3d u = n ^ (std::fabs(n[2]) < 0.9 ? Vec3d(0., 0., 1.) : Vec3d(1., 0., 0.));
+	u.normalize();
+	const Vec3d v = n ^ u;
+	Vec3d win;
+	for (int i=0; i<32; ++i)
+	{
+		const double a = i*(2.*M_PI/32.);
+		if (prj->projectCheck(n*cosRadius + (u*std::cos(a) + v*std::sin(a))*sinRadius, win))
+			return true;
+	}
+	return false;
+}
+}
+
 //the Planet and all the related infos : name, circle etc..
 void Planet::draw(StelCore* core, float maxMagLabels, const QFont& planetNameFont, const double eclipseFactor)
 {
@@ -3954,6 +3993,15 @@ void Planet::draw(StelCore* core, float maxMagLabels, const QFont& planetNameFon
 			}
 		}
 
+		if (!cutDimObjects)
+			draw3dModel(core,transfo,static_cast<float>(screenRd), eclipseFactor);
+	}
+	else if (diskReachesViewport(core, getJ2000EquatorialPos(core), (rings ? rings->getSize() : equatorialRadius) * sphereScale))
+	{
+		// The centre is off screen, but the disk still reaches into the viewport (GH #1681), e.g. Jupiter seen from Amalthea,
+		// or a planet near the edge of a wide field of view. Draw the body, but no label or hint at its off-screen centre.
+		labelsFader=false;
+		drawOrbit(core);
 		if (!cutDimObjects)
 			draw3dModel(core,transfo,static_cast<float>(screenRd), eclipseFactor);
 	}
