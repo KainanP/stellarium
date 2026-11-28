@@ -171,6 +171,7 @@ Oculars::Oculars()
 	, reticleColor(0.)
 	, focuserColor(0.)
 	, selectedSSO(Q_NULLPTR)
+	, leftPressForwarded(false)
 	, actualFOV(0.)
 	, initialFOV(0.)
 	, flagInitFOVUsage(false)
@@ -438,6 +439,16 @@ void Oculars::handleMouseClicks(class QMouseEvent* event)
 	const auto eventPosX = event->x();
 	const auto eventPosY = event->y();
 #endif
+	StelMovementMgr *movementManager = core->getMovementMgr();
+	const bool leftPress = event->button()==Qt::LeftButton && event->type()==QEvent::MouseButtonPress;
+	const bool leftRelease = event->button()==Qt::LeftButton && event->type()==QEvent::MouseButtonRelease;
+	// Where clicks are ignored, the release of a press that StelMovementMgr has seen must still reach it,
+	// or it keeps dragging the view after the button is up (GH #4570). It must not select anything there.
+	auto forwardReleaseWithoutSelection = [&]() {
+		movementManager->cancelClickSelection();
+		movementManager->handleMouseClicks(event);
+		leftPressForwarded = false;
+	};
 
 #ifndef NO_GUI
 	if (guiPanel)
@@ -446,6 +457,8 @@ void Oculars::handleMouseClicks(class QMouseEvent* event)
 		// Remove all events on the sky within Ocular GUI Panel.
 		if (eventPosX > guiPanel->pos().x()*ratio && eventPosY > prj->getViewportHeight() - ratio*guiPanel->size().height())
 		{
+			if (leftRelease && leftPressForwarded)
+				forwardReleaseWithoutSelection();
 			event->setAccepted(true);
 			return;
 		}
@@ -469,12 +482,23 @@ void Oculars::handleMouseClicks(class QMouseEvent* event)
 
 		if (mx*mx+my*my>static_cast<float>(inner*inner)) // click outside ocular circle? Gobble event.
 		{
+			// No selection outside the image circle, but the view can still be dragged from there (GH #4570).
+			if (leftPress)
+			{
+				movementManager->handleMouseClicks(event);
+				leftPressForwarded = true;
+			}
+			else if (leftRelease && leftPressForwarded)
+				forwardReleaseWithoutSelection();
 			event->setAccepted(true);
 			return;
 		}
 	}
 
-	StelMovementMgr *movementManager = core->getMovementMgr();
+	if (leftPress)
+		leftPressForwarded = true;
+	else if (leftRelease)
+		leftPressForwarded = false;
 
 	if (flagShowOculars)
 		movementManager->handleMouseClicks(event); // force it here for selection!

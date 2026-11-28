@@ -150,6 +150,10 @@ public:
 	double getCallOrder(StelModuleActionName actionName) const override;
 	//! Handle pinch gesture.
 	bool handlePinch(qreal scale, bool started) override;
+	//! Do not select an object when the left mouse button is next released, unless the current press
+	//! has already turned into a drag (which then ends normally). For modules that let the view be dragged
+	//! from a region where a click must not select anything, like the area outside the Oculars image circle.
+	void cancelClickSelection() { if (!hasDragged) touchMouseClickCancelled = true; }
 
 	///////////////////////////////////////////////////////////////////////////
 	// Methods specific to StelMovementMgr

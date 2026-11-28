@@ -570,6 +570,7 @@ private:
 	Vec3f focuserColor;
 
 	Planet* selectedSSO;
+	bool leftPressForwarded;		//!< the last left button press reached StelMovementMgr, so its release must reach it too
 
 	//Reticle
 	StelTextureSP reticleTexture;
