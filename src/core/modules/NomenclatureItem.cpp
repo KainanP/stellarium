@@ -166,6 +166,18 @@ float NomenclatureItem::getSelectPriority(const StelCore* core) const
 	if (!getFlagLabels()) // disable if switched off.
 		return 1.e12f;
 
+	// Require the planet to cover 1/10 of the screen to make it worth clicking on features.
+	// scale 0.04 is equal to the rendering criterion. Allow 0.02 for clicking on smaller features.
+	// These cheap tests come first: a click near a small Moon finds all of its ~9000 features,
+	// and computing the planet's magnitude for each of them made selecting it lag (GH #5181).
+	const float fov = core->getProjection(StelCore::FrameJ2000)->getFov();
+	const float planetScale = 2.f*static_cast<float>(planet->getAngularRadius(core))/fov;
+	if (!(planetScale > 0.1f))
+		return 1.e12f; // disallow selection
+	const float scale = getAngularDiameterRatio(core, fov);
+	if (!(scale > 0.02f))
+		return 1.e12f; // disallow selection
+
 	// Exclude if the planet is too faint for view (in deep shadow for example),
 	// or if feature is on far-side of the planet
 	if (planet->getVMagnitude(core)>=20.f || (planet->getJ2000EquatorialPos(core).normSquared() < getJ2000EquatorialPos(core).normSquared()))
@@ -173,19 +185,7 @@ float NomenclatureItem::getSelectPriority(const StelCore* core) const
 
 	// Start with a priority just slightly lower than the carrier planet,
 	// so that clicking on the planet in halo does not select any feature point.
-	float priority=planet->getSelectPriority(core)+5.f;
-	// check visibility of feature
-	const float scale = getAngularDiameterRatio(core, core->getProjection(StelCore::FrameJ2000)->getFov());
-	const float planetScale = 2.f*static_cast<float>(planet->getAngularRadius(core))/core->getProjection(StelCore::FrameJ2000)->getFov();
-
-	// Require the planet to cover 1/10 of the screen to make it worth clicking on features.
-	// scale 0.04 is equal to the rendering criterion. Allow 0.02 for clicking on smaller features.
-	if ((scale>0.02f) && planetScale > 0.1f)
-		priority -= 5.f + 4.f * scale;
-	else
-		priority+=1.e12f; // disallow selection
-
-	return priority;
+	return planet->getSelectPriority(core) + 5.f - (5.f + 4.f * scale);
 }
 
 QString NomenclatureItem::getNameI18n() const
@@ -482,7 +482,7 @@ float NomenclatureItem::getAngularDiameterRatio(const StelCore *core, const floa
     return static_cast<float>(2.*getAngularRadius(core))/fov;
 }
 
-void NomenclatureItem::draw(StelCore* core, StelPainter *painter, const float fov) const
+void NomenclatureItem::draw(StelCore* core, StelPainter *painter, const float fov, const Vec3d& subSolarPoint) const
 {
 	// show special points only?
 	if (getFlagShowSpecialNomenclatureOnly() && nType<NomenclatureItem::niSpecialPointPole)
@@ -513,7 +513,7 @@ void NomenclatureItem::draw(StelCore* core, StelPainter *painter, const float fo
 	if (painter->getProjector()->projectCheck(XYZ, srcPos) && (equPos.normSquared() >= XYZ.normSquared())
 	    && (scale>0.04f && (scale<0.5f || nType>=NomenclatureItem::niSpecialPointPole )))
 	{
-		const float solarAltitude=getSolarAltitude(core);
+		const float solarAltitude=getSolarAltitude(subSolarPoint);
 		// Throw out real items if not along the terminator?
 		if ( (nType<NomenclatureItem::niSpecialPointPole) && showTerminatorZoneOnly && (solarAltitude > terminatorMaxAltitude || solarAltitude < terminatorMinAltitude) )
 			return;
@@ -561,11 +561,15 @@ void NomenclatureItem::draw(StelCore* core, StelPainter *painter, const float fo
 
 double NomenclatureItem::getSolarAltitude(const StelCore *core) const
 {
-	QPair<Vec4d, Vec3d> ssop=planet->getSubSolarObserverPoints(core);
+	return getSolarAltitude(planet->getSubSolarObserverPoints(core).second);
+}
+
+double NomenclatureItem::getSolarAltitude(const Vec3d& subSolarPoint) const
+{
 	double sign=planet->isRotatingRetrograde() ? -1. : 1.;
-	double colongitude=450.*M_PI_180-sign*ssop.second[2];
-	double sinH= (sin(ssop.second[0])*sin(latitude*M_PI_180) +
-		      cos(ssop.second[0])*cos(latitude*M_PI_180)*sin(colongitude-longitude*M_PI_180));
+	double colongitude=450.*M_PI_180-sign*subSolarPoint[2];
+	double sinH= (sin(subSolarPoint[0])*sin(latitude*M_PI_180) +
+		      cos(subSolarPoint[0])*cos(latitude*M_PI_180)*sin(colongitude-longitude*M_PI_180));
 	double h = abs(sinH)<=1 ? asin(sinH) : M_PI_2 * StelUtils::sign(sinH);
 	return h*M_180_PI;
 }

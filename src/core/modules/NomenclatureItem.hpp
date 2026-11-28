@@ -186,7 +186,9 @@ public:
 	//!       * -1000. is used as "invalid" value. The result should then not be used.
 	Vec4d getRTSTime(const StelCore* core, const double altitude=0.) const override;
 
-	void draw(StelCore* core, StelPainter *painter, const float fov) const;
+	//! @param subSolarPoint the planet's subsolar point, Planet::getSubSolarObserverPoints(core).second.
+	//! The caller computes it once for all items of a planet.
+	void draw(StelCore* core, StelPainter *painter, const float fov, const Vec3d& subSolarPoint) const;
 	NomenclatureItemType getNomenclatureType() const { return nType;}
 
 	static void setFlagLabels(bool b){ labelsFader = b; }
@@ -203,6 +205,8 @@ public:
 	float getLongitude(void) const {return static_cast<float>(longitude);}
 	//! return solar altitude in degrees (Meeus, Astr.Alg.1998 53.3)
 	double getSolarAltitude(const StelCore *core) const;
+	//! return solar altitude in degrees for the planet's subsolar point, Planet::getSubSolarObserverPoints(core).second
+	double getSolarAltitude(const Vec3d& subSolarPoint) const;
 
 protected:
 	//! returns a type enum for a given 2-letter code

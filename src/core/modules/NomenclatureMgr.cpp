@@ -318,12 +318,13 @@ void NomenclatureMgr::draw(StelCore* core)
 		if (p->getVMagnitude(core) >= 20.f)
 			continue;
 
-		// Render all the items of this planet.
+		// Render all the items of this planet. The subsolar point is the same for all of them, and expensive (GH #5181).
+		const Vec3d subSolarPoint = p->getSubSolarObserverPoints(core).second;
 		for (auto i = nomenclatureItems.find(p); i != nomenclatureItems.end() && i.key() == p; ++i)
 		{
 			const NomenclatureItemP& nItem = i.value();
 			if (nItem)
-				nItem->draw(core, &painter, fov);
+				nItem->draw(core, &painter, fov, subSolarPoint);
 		}
 	}
 	// avoid further forcing
