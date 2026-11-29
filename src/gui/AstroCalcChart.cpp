@@ -695,7 +695,14 @@ void AstroCalcChart::mousePressEvent(QGraphicsSceneMouseEvent *event)
         #else
 		QSet<Series> currentSeries=map.keys().toSet();
         #endif
-		if (QSet({AngularSize1, Declination1, Distance1, Elongation1, HeliocentricDistance1, Magnitude1, PhaseAngle1, Phase1, RightAscension1, TransitAltitude1,
+		if (currentSeries.contains(MonthlyElevation))
+		{
+			// The x axis shows local dates (each point is plotted at local midnight), but the curve is for a fixed
+			// local time of day. Go to that time on the clicked date instead of to the (inaccurate) clicked time.
+			const double localJD = std::floor(jd-0.5)+0.5 + monthlyElevationHour/24.;
+			core->setJD(localJD - core->getUTCOffset(localJD)/24.);
+		}
+		else if (QSet({AngularSize1, Declination1, Distance1, Elongation1, HeliocentricDistance1, Magnitude1, PhaseAngle1, Phase1, RightAscension1, TransitAltitude1,
 		          AngularSize2, Declination2, Distance2, Elongation2, HeliocentricDistance2, Magnitude2, PhaseAngle2, Phase2, RightAscension2, TransitAltitude2,
 		          LunarElongation, pcDistanceAU, pcDistanceDeg}).intersects(currentSeries))
 			core->setJD(jd-offset);

@@ -108,6 +108,10 @@ public:
 	//! @arg englishName used for details in the two-graph charts. Use an empty string otherwise.
 	void setupAxes(const double jd, const int periods, const QString &englishName);
 
+	//! Set the local time of day (hours) for which the MonthlyElevation chart is plotted.
+	//! A click into that chart then sets the clicked date at this time.
+	void setMonthlyElevationHour(const int hour){monthlyElevationHour=hour;}
+
 	//! Draw a 2-point vertical line at x which extends over the whole graph
 	void drawTrivialLineX(Series s, const qreal x);
 
@@ -140,6 +144,7 @@ private:
 	QValueAxis *yAxisR; // running on the right side for some charts only
 	qreal yMin, yMax; // store range of Y values
 	qreal yMinR, yMaxR; // store range of Y values for right axis
+	int monthlyElevationHour = 0; // local time of day of the MonthlyElevation plot
 
 	//! The QMap holds enums and series for principally existing graphs. These can be made active by show(key)
 	QMap<AstroCalcChart::Series, QLineSeries*> map;

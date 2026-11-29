@@ -6163,6 +6163,7 @@ void AstroCalcDialog::drawMonthlyElevationGraph()
 	QList<StelObjectP> selectedObjects = objectMgr->getSelectedObject();
 
 	monthlyElevationChart = new AstroCalcChart({AstroCalcChart::MonthlyElevation});
+	monthlyElevationChart->setMonthlyElevationHour(ui->monthlyElevationTime->value());
 	QPair<double, double>yRangeME(-90., 90.);
 
 	if (!selectedObjects.isEmpty() && (selectedObjects[0]->getType() != "Satellite"))
