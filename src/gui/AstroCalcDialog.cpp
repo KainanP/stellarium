@@ -41,7 +41,9 @@
 #include "StelJsonParser.hpp"
 #include "planetsephems/sidereal_time.h"
 
+#include <array>
 #include <cmath>
+#include <set>
 #include <QImage>
 #include <QPainter>
 
@@ -7185,10 +7187,23 @@ bool AstroCalcDialog::isSecondObjectRight(double JD, PlanetP object1, StelObject
 	return (StelUtils::fmodpos(angle2-angle1, 360.)<180.);
 }
 
+// The coarse search below calls findPreciseGreatestElongation() at every sample while the elongation grows, and each
+// call walks forward in quarter steps until it passes the greatest elongation. Consecutive calls therefore usually join
+// the walk of the previous call and repeat it to the same result. The state of a walk (date, step, previous elongation)
+// determines the rest of it, so the states of the last full walk are kept: once a new walk reaches one of them, the
+// remembered result is returned instead of repeating the same evaluations.
+struct AstroCalcDialog::ElongationWalkCache
+{
+	std::set<std::array<double, 3>> states; // (JD, step, previous elongation) at the start of each iteration of the last full walk
+	bool found = false;
+	QPair<double, double> result;
+};
+
 QMap<double, double> AstroCalcDialog::findGreatestElongationApproach(PlanetP& object1, StelObjectP& object2, double startJD, double stopJD)
 {
 	QMap<double, double> separations;
 	QPair<double, double> extremum;
+	ElongationWalkCache cache;
 
 	QStringList objects;
 	Q_ASSERT(objects.isEmpty());
@@ -7226,7 +7241,7 @@ QMap<double, double> AstroCalcDialog::findGreatestElongationApproach(PlanetP& ob
 			}
 
 			double steps = step;
-			if (findPreciseGreatestElongation(&extremum, object1, object2, jd, stopJD, step))
+			if (findPreciseGreatestElongation(&extremum, object1, object2, jd, stopJD, step, &cache))
 			{
 				separations.insert(extremum.first, extremum.second);
 				jd += 2.*steps;
@@ -7239,7 +7254,7 @@ QMap<double, double> AstroCalcDialog::findGreatestElongationApproach(PlanetP& ob
 	return separations;
 }
 
-bool AstroCalcDialog::findPreciseGreatestElongation(QPair<double, double>* out, PlanetP object1, StelObjectP object2, double JD, double stopJD, double step)
+bool AstroCalcDialog::findPreciseGreatestElongation(QPair<double, double>* out, PlanetP object1, StelObjectP object2, double JD, double stopJD, double step, ElongationWalkCache *cache)
 {
 	if (out == nullptr)
 		return false;
@@ -7247,8 +7262,21 @@ bool AstroCalcDialog::findPreciseGreatestElongation(QPair<double, double>* out, 
 	double prevDist = findDistance(JD, object1, object2, PhenomenaTypeIndex::Conjunction);
 	step = -step / 2.;
 
+	std::set<std::array<double, 3>> states;
+	bool found = false;
 	while (true)
 	{
+		if (cache)
+		{
+			const std::array<double, 3> state = {JD, step, prevDist};
+			if (cache->states.count(state)) // the rest of this walk was done by the previous call
+			{
+				*out = cache->result;
+				return cache->found;
+			}
+			states.insert(state);
+		}
+
 		JD += step;
 		double dist = findDistance(JD, object1, object2, PhenomenaTypeIndex::Conjunction);
 
@@ -7260,10 +7288,9 @@ bool AstroCalcDialog::findPreciseGreatestElongation(QPair<double, double>* out, 
 			{
 				if (!isSecondObjectRight(out->first, object1, object2))
 					out->second *= -1.0; // let's use negative value for eastern elongations
-				return true;
+				found = true;
 			}
-			else
-				return false;
+			break;
 		}
 		if (dist<prevDist)
 		{
@@ -7272,8 +7299,16 @@ bool AstroCalcDialog::findPreciseGreatestElongation(QPair<double, double>* out, 
 		prevDist = dist;
 
 		if (JD > stopJD)
-			return false;
+			break;
 	}
+
+	if (cache)
+	{
+		cache->states = std::move(states);
+		cache->found = found;
+		cache->result = *out;
+	}
+	return found;
 }
 
 QMap<double, double> AstroCalcDialog::findQuadratureApproach(PlanetP& object1, StelObjectP& object2, double startJD, double stopJD)
