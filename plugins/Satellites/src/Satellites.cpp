@@ -483,10 +483,14 @@ void Satellites::init()
 		qWarning() << "[Satellites] init error: " << e.what();
 		return;
 	}
-	// If the json file does not already exist, create it from the resource in the Qt resource
+	// If the json file does not already exist, create it from the resource in the Qt resource.
+	// The catalog is parsed only once: the map used for the format checks is also the one that is loaded.
+	QVariantMap catalogMap;
+	bool catalogMapValid = false;
 	if(QFileInfo::exists(catalogPath))
 	{
-		if (!checkJsonFileFormat() || readCatalogVersion() != SatellitesCatalogVersion)
+		catalogMapValid = checkJsonFileFormat(catalogMap) && readCatalogVersion(catalogMap) == SatellitesCatalogVersion;
+		if (!catalogMapValid)
 		{
 			displayMessage(q_("The old satellites.json file is no longer compatible - using default file"), "#bb0000");
 			restoreDefaultCatalog();
@@ -501,7 +505,10 @@ void Satellites::init()
 	qInfo().noquote() << "[Satellites] loading catalogue file:" << QDir::toNativeSeparators(catalogPath);
 
 	// create satellites according to content of satellites.json file
-	loadCatalog();
+	if (catalogMapValid)
+		setDataMap(catalogMap);
+	else
+		loadCatalog();
 	// create list of "supergroups" for satellites
 	createSuperGroupsList();
 
@@ -1407,28 +1414,9 @@ void Satellites::loadCatalog()
 	setDataMap(loadDataMap());
 }
 
-const QString Satellites::readCatalogVersion()
+const QString Satellites::readCatalogVersion(const QVariantMap& map) const
 {
 	QString jsonVersion("unknown");
-	QFile satelliteJsonFile(catalogPath);
-	if (!satelliteJsonFile.open(QIODevice::ReadOnly))
-	{
-		qWarning() << "[Satellites] cannot open " << QDir::toNativeSeparators(catalogPath);
-		return jsonVersion;
-	}
-
-	QVariantMap map;
-	try
-	{
-		map = StelJsonParser::parse(&satelliteJsonFile).toMap();
-		satelliteJsonFile.close();
-	}
-	catch (std::runtime_error &e)
-	{
-		qDebug() << "[Satellites] File format is wrong! Error: " << e.what();
-		return jsonVersion;
-	}
-
 	if (map.contains("version"))
 	{
 		QString version = map.value("version").toString();
@@ -3609,7 +3597,7 @@ void Satellites::drawCircles(StelCore* core, StelPainter &painter)
 	painter.setProjector(saveProj);
 }
 
-bool Satellites::checkJsonFileFormat()
+bool Satellites::checkJsonFileFormat(QVariantMap& map)
 {
 	QFile jsonFile(catalogPath);
 	if (!jsonFile.open(QIODevice::ReadOnly))
@@ -3618,7 +3606,6 @@ bool Satellites::checkJsonFileFormat()
 		return false;
 	}
 
-	QVariantMap map;
 	try
 	{
 		map = StelJsonParser::parse(&jsonFile).toMap();

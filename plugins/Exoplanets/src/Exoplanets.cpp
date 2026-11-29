@@ -196,10 +196,14 @@ void Exoplanets::init()
 		return;
 	}
 
-	// If the json file does not already exist, create it from the resource in the Qt resource
+	// If the json file does not already exist, create it from the resource in the Qt resource.
+	// The catalog is parsed only once: the map used for the format checks is also the one that is loaded.
+	QVariantMap catalogMap;
+	bool catalogMapValid = false;
 	if(QFileInfo::exists(jsonCatalogPath))
 	{
-		if (!checkJsonFileFormat() || getJsonFileFormatVersion()<CATALOG_FORMAT_VERSION)
+		catalogMapValid = checkJsonFileFormat(catalogMap) && getJsonFileFormatVersion(catalogMap)>=CATALOG_FORMAT_VERSION;
+		if (!catalogMapValid)
 		{
 			restoreDefaultJsonFile();
 		}
@@ -212,7 +216,10 @@ void Exoplanets::init()
 
 	qInfo().noquote() << "[Exoplanets] loading catalog file:" << QDir::toNativeSeparators(jsonCatalogPath);
 
-	readJsonFile();
+	if (catalogMapValid)
+		setEPMap(catalogMap);
+	else
+		readJsonFile();
 
 	// Set up download manager and the update schedule
 	//networkManager = StelApp::getInstance().getNetworkAccessManager();
@@ -638,27 +645,9 @@ void Exoplanets::setEPMap(const QVariantMap& map)
 	core->setUseAberration(aberration);
 }
 
-int Exoplanets::getJsonFileFormatVersion(void) const
+int Exoplanets::getJsonFileFormatVersion(const QVariantMap& map) const
 {
 	int jsonVersion = -1;
-	QFile jsonEPCatalogFile(jsonCatalogPath);
-	if (!jsonEPCatalogFile.open(QIODevice::ReadOnly))
-	{
-		qWarning().noquote() << "[Exoplanets] Cannot open" << QDir::toNativeSeparators(jsonCatalogPath);
-		return jsonVersion;
-	}
-
-	QVariantMap map;
-	try
-	{
-		map = StelJsonParser::parse(&jsonEPCatalogFile).toMap();
-		jsonEPCatalogFile.close();
-	}
-	catch (std::runtime_error &e)
-	{
-		qDebug() << "[Exoplanets] File format is wrong! Error:" << e.what();
-		return jsonVersion;
-	}
 	if (map.contains("version"))
 	{
 		jsonVersion = map.value("version").toInt();
@@ -668,7 +657,7 @@ int Exoplanets::getJsonFileFormatVersion(void) const
 	return jsonVersion;
 }
 
-bool Exoplanets::checkJsonFileFormat() const
+bool Exoplanets::checkJsonFileFormat(QVariantMap& map) const
 {
 	QFile jsonEPCatalogFile(jsonCatalogPath);
 	if (!jsonEPCatalogFile.open(QIODevice::ReadOnly))
@@ -677,7 +666,6 @@ bool Exoplanets::checkJsonFileFormat() const
 		return false;
 	}
 
-	QVariantMap map;
 	try
 	{
 		map = StelJsonParser::parse(&jsonEPCatalogFile).toMap();

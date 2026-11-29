@@ -834,9 +834,10 @@ private:
 	//! @param deleteOriginal if true, the original file is removed, else not
 	//! @return true on OK, false on failure
 	bool backupCatalog(bool deleteOriginal=false);
-	//! Read the version number from the "creator" value in the catalog file.
+	//! Read the version number from the "version" or "creator" value of the parsed catalog file.
+	//! @param map the parsed catalog (see checkJsonFileFormat())
 	//! @return version string, e.g. "0.6.1"
-	const QString readCatalogVersion();
+	const QString readCatalogVersion(const QVariantMap& map) const;
 
 	//! Checks valid range dates of life of satellites
 	bool isValidRangeDates(const StelCore* core) const;
@@ -858,8 +859,9 @@ private:
 	void markLastUpdate();
 
 	//! Check format of the catalog of satellites
-	//! @return valid boolean, e.g. "true"
-	bool checkJsonFileFormat();
+	//! @param map receives the parsed catalog, so that it does not need to be parsed again
+	//! @return true if the file could be read and parsed
+	bool checkJsonFileFormat(QVariantMap& map);
 
 	void setSatGroupVisible(const QString& groupId, bool visible);
 	
