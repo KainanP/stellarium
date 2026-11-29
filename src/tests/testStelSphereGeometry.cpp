@@ -24,6 +24,7 @@
 #include <QBuffer>
 
 #include <stdexcept>
+#include <algorithm>
 
 #include "StelSphereGeometry.hpp"
 #include "StelUtils.hpp"
@@ -584,4 +585,124 @@ void TestStelSphericalGeometry::benchmarkCreatePolygon()
 	{
 		SphericalPolygon holySquare(contours);
 	}
+}
+
+typedef QVector<QPair<double,double>> AzAltList;
+
+// Build the region below a polygonal horizon in the same way as Landscape::loadPolygon() does.
+static SphericalRegionP makeHorizonRegion(const AzAltList& azAltDeg)
+{
+	QVector<Vec3d> horiPoints;
+	for (const auto& p : azAltDeg)
+	{
+		Vec3d point;
+		StelUtils::spheToRect((180.-p.first)*M_PI_180, p.second*M_PI_180, point);
+		if (horiPoints.isEmpty() || horiPoints.last() != point)
+			horiPoints.append(point);
+	}
+	AllSkySphericalRegion allskyRegion;
+	SphericalPolygon aboveHorizonPolygon(horiPoints);
+	SphericalRegionP horizonPolygon = allskyRegion.getSubtraction(aboveHorizonPolygon);
+	if (horizonPolygon->contains(Vec3d(0.,0.,1.)))
+	{
+		std::reverse(horiPoints.begin(), horiPoints.end());
+		SphericalPolygon reversedPolygon(horiPoints);
+		horizonPolygon = allskyRegion.getSubtraction(reversedPolygon);
+		horizonPolygon = allskyRegion.getSubtraction(horizonPolygon);
+	}
+	return horizonPolygon;
+}
+
+void TestStelSphericalGeometry::testHorizonPolygon_data()
+{
+	QTest::addColumn<AzAltList>("azAlt");
+
+	// The zero horizon as it was before fa8136e8, with one point slightly below 0 added (GH #4022)
+	AzAltList zeroWithDip = {{90.1,0},{92,0},{95,0},{100,0},{105,0},{121.9772,-0.0078},{135,0},{179.9,0},{180,0.01},{180.1,0},
+						     {185,0},{200,0},{205,0},{215,0},{225,0},{269.9,0},{270,0.01},{270.1,0},{315,0},{359.9,0},
+						     {0,0.01},{0.1,0},{45,0},{89.9,0},{90,0.01}};
+	QTest::newRow("zero line with a dip") << zeroWithDip;
+
+	AzAltList zigzag;
+	for (int az=0; az<360; az+=10)
+		zigzag.append({az+0.5, (az%20==0) ? 1. : -1.});
+	QTest::newRow("zigzag around 0") << zigzag;
+
+	// A sea horizon seen from some height, everywhere below 0
+	AzAltList sea;
+	for (int az=0; az<360; az+=15)
+		sea.append({double(az), -1.});
+	QTest::newRow("sea horizon at -1 deg") << sea;
+}
+
+void TestStelSphericalGeometry::testHorizonPolygon()
+{
+	QFETCH(AzAltList, azAlt);
+	double minAlt=90., maxAlt=-90.;
+	for (const auto& p : std::as_const(azAlt))
+	{
+		minAlt=qMin(minAlt, p.second);
+		maxAlt=qMax(maxAlt, p.second);
+	}
+	const SphericalRegionP ground = makeHorizonRegion(azAlt);
+
+	// The ground is the cap below the horizon, give or take the ups and downs of the line (and 1 deg for the great circle arcs between the points).
+	const double area = ground->getArea();
+	QVERIFY2(area > 2.*M_PI*(1.+std::sin((minAlt-1.)*M_PI_180)) && area < 2.*M_PI*(1.+std::sin((maxAlt+1.)*M_PI_180)),
+		 qPrintable(QString("ground area %1").arg(area)));
+
+	for (int az=0; az<360; az+=5)
+	{
+		Vec3d above, below;
+		StelUtils::spheToRect((180.-az)*M_PI_180, (maxAlt+2.)*M_PI_180, above);
+		StelUtils::spheToRect((180.-az)*M_PI_180, (minAlt-2.)*M_PI_180, below);
+		QVERIFY2(!ground->contains(above), qPrintable(QString("point above the horizon at azimuth %1 is inside the ground").arg(az)));
+		QVERIFY2(ground->contains(below), qPrintable(QString("point below the horizon at azimuth %1 is not inside the ground").arg(az)));
+	}
+}
+
+void TestStelSphericalGeometry::testPolygonAroundPole_data()
+{
+	QTest::addColumn<int>("n");
+	QTest::addColumn<QVector<double>>("altDeg");
+	QTest::addColumn<double>("expectedCwArea");
+
+	const double capAbove1 = 2.*M_PI*(1.-std::sin(M_PI_180)); // area of the cap above altitude +1 deg
+	QTest::newRow("ring at +1 deg") << 36 << QVector<double>(36, 1.) << capAbove1;
+	QTest::newRow("ring at -1 deg") << 36 << QVector<double>(36, -1.) << 4.*M_PI-capAbove1;
+	QTest::newRow("ring at 0 deg") << 36 << QVector<double>(36, 0.) << 2.*M_PI;
+	// A zigzag of +-1 deg is symmetric to the equator, so both halves are 2pi
+	QVector<double> zigzag8, zigzag36;
+	for (int i=0; i<8; ++i) zigzag8 << ((i%2) ? 1. : -1.);
+	for (int i=0; i<36; ++i) zigzag36 << ((i%2) ? 1. : -1.);
+	QTest::newRow("zigzag 8 points") << 8 << zigzag8 << 2.*M_PI;
+	QTest::newRow("zigzag 36 points") << 36 << zigzag36 << 2.*M_PI;
+}
+
+// A contour around the Z axis splits the sphere into a northern and a southern part.
+// Going clockwise (seen from +Z, i.e. decreasing longitude) it describes the northern part, otherwise the southern part,
+// also when that part is larger than a hemisphere and whatever the altitudes where the contour crosses the planes X=0 and Y=0.
+void TestStelSphericalGeometry::testPolygonAroundPole()
+{
+	QFETCH(int, n);
+	QFETCH(QVector<double>, altDeg);
+	QFETCH(double, expectedCwArea);
+
+	QVector<Vec3d> ccw;
+	for (int i=0; i<n; ++i)
+	{
+		Vec3d v;
+		StelUtils::spheToRect(2.*M_PI*(i+0.3)/n, altDeg.at(i)*M_PI_180, v);
+		ccw.append(v);
+	}
+	QVector<Vec3d> cw(ccw);
+	std::reverse(cw.begin(), cw.end());
+
+	const SphericalPolygon north(cw);
+	const SphericalPolygon south(ccw);
+	const Vec3d zenith(0.,0.,1.), nadir(0.,0.,-1.);
+	QVERIFY2(north.contains(zenith) && !north.contains(nadir), "clockwise contour: wrong side");
+	QVERIFY2(south.contains(nadir) && !south.contains(zenith), "counterclockwise contour: wrong side");
+	QVERIFY2(qAbs(north.getArea()-expectedCwArea) < 1e-3, qPrintable(QString("clockwise area %1, expected %2").arg(north.getArea()).arg(expectedCwArea)));
+	QVERIFY2(qAbs(south.getArea()-(4.*M_PI-expectedCwArea)) < 1e-3, qPrintable(QString("counterclockwise area %1, expected %2").arg(south.getArea()).arg(4.*M_PI-expectedCwArea)));
 }

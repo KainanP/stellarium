@@ -154,7 +154,9 @@ private:
 	static bool triangleContains2D(const Vec3d& a, const Vec3d& b, const Vec3d& c, const Vec3d& p);
 
 	static void projectOnOctahedron(QVarLengthArray<QVector<SubContour>,8 >& inSides);
-	static void splitContourByPlan(int onLine, const SubContour& contour, QVector<SubContour> result[2]);
+	//! Split a contour on the plane where coordinate onLine is 0.
+	//! closingPole: if not 0, the arc from the last back to the first vertex crosses the plane at the pole (0,0,closingPole).
+	static void splitContourByPlan(int onLine, const SubContour& contour, QVector<SubContour> result[2], int closingPole=0);
 };
 
 // Serialization routines

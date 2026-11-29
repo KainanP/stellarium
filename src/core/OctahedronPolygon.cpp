@@ -155,49 +155,32 @@ void OctahedronPolygon::appendSubContour(const SubContour& inContour)
 	// Split the contour on the plan Y=0
 	splitContourByPlan(1, inContour, splittedContour1);
 	
-//	for (int c=0;c<2;++c)
-//	{
-//		for (int i=0;i<splittedContour1[c].size();++i)
-//		{
-//			SubContour& tmpSubContour = splittedContour1[c][i];
-//			// If the contour was not splitted, don't try to connect
-//			if (tmpSubContour.last().edgeFlag==true)
-//				continue;
-//			const Vec3d& v1(tmpSubContour.first().vertex);
-//			const Vec3d& v2(tmpSubContour.last().vertex);
-//			Q_ASSERT(fabs(v1[1])<1e-50);
-//			Q_ASSERT(fabs(v2[1])<1e-50);
-//			Vec3d v = tmpSubContour.first().vertex^tmpSubContour.last().vertex;
-//			//qDebug() << v.toString();
-//			if (v1*v2<0.)
-//			{
-//				if (v1[0]<0)
-//				// A south pole has to be added
-//				tmpSubContour << EdgeVertex(Vec3d(0,0,-1), false);
-//			}
-//			// else the contour ends on the same longitude line as it starts
-			
-//			else if (v[2]<-0.0000001)
-//			{
-//				// A north pole has to be added
-//				tmpSubContour << EdgeVertex(Vec3d(0,0,1), false);
-//			}
-//			else
-//			{
-//				// else the contour ends on the same longitude line as it starts
-//				Q_ASSERT(std::fabs(v[0])<0.0000001 || std::fabs(v[1])<0.0000001);
-//			}
-//			tmpSubContour.closed=true;
-//		}
-//	}
-	
-	
-	// Re-split the contours on the plan X=0
+	// Re-split the contours on the plan X=0.
+	// A contour which was split on Y=0 leaves each half space through that plane and comes back to it later.
+	// The split on X=0 treats such an open piece as closed by the great circle arc on Y=0 between its two ends.
+	// When the ends lie on opposite sides of X=0, that arc runs over one of the poles. Which pole is right depends
+	// on the direction in which the piece goes around the Z axis, not on which arc is shorter: taking the shorter
+	// arc chooses the wrong pole when the piece meets Y=0 on the "wrong" side of the equator, e.g. a horizon
+	// slightly below 0 at azimuth 0 and 180 (GH #4022), and for every contour enclosing more than a hemisphere.
+	// Use the same rule as for closing the pieces on X=0 below: clockwise around +Z encloses the north pole.
 	QVector<SubContour> splittedVertices2[4];
-	for (const auto& subContour : std::as_const(splittedContour1[0]))
-		splitContourByPlan(0, subContour, splittedVertices2);
-	for (const auto& subContour : std::as_const(splittedContour1[1]))
-		splitContourByPlan(0, subContour, splittedVertices2+2);
+	for (int c=0;c<2;++c)
+	{
+		for (const auto& subContour : std::as_const(splittedContour1[c]))
+		{
+			int closingPole = 0;
+			const Vec3d& v1 = subContour.first().vertex;
+			const Vec3d& v2 = subContour.last().vertex;
+			// Only for pieces which begin and end on Y=0 (split there, with a tiny offset) and on opposite sides of X=0
+			if (subContour.last().edgeFlag==false && std::fabs(v1[1])<1e-50 && std::fabs(v2[1])<1e-50 && v1[0]*v2[0]<0.)
+			{
+				// Inside Y>=0 (c==0) going from X<0 to X>0 turns clockwise around +Z, inside Y<0 it is the other way.
+				const bool clockwise = (c==0) ? (v1[0]<0.) : (v1[0]>0.);
+				closingPole = clockwise ? 1 : -1;
+			}
+			splitContourByPlan(0, subContour, splittedVertices2+2*c, closingPole);
+		}
+	}
 
 	// Now complete the contours which cross the areas from one side to another by adding poles
 	for (int c=0;c<4;++c)
@@ -792,7 +775,7 @@ bool OctahedronPolygon::isEmpty() const
 }
 
 
-void OctahedronPolygon::splitContourByPlan(int onLine, const SubContour& inputContour, QVector<SubContour> result[2])
+void OctahedronPolygon::splitContourByPlan(int onLine, const SubContour& inputContour, QVector<SubContour> result[2], int closingPole)
 {
  	SubContour currentSubContour;
 	SubContour unfinishedSubContour;
@@ -900,7 +883,14 @@ void OctahedronPolygon::splitContourByPlan(int onLine, const SubContour& inputCo
 	if (currentQuadrant!=previousQuadrant)
 	{
 		// We crossed the line
-		tmpVertex = greatCircleIntersection(previousVertex.vertex, inputContour.first().vertex, plan, ok);
+		if (closingPole!=0)
+		{
+			// The caller knows which pole the closing arc runs over (see appendSubContour())
+			tmpVertex.set(0., 0., closingPole);
+			ok = true;
+		}
+		else
+			tmpVertex = greatCircleIntersection(previousVertex.vertex, inputContour.first().vertex, plan, ok);
 		if (!ok)
 		{
 			// There was a problem, probably the 2 vertices are too close, just keep them like that

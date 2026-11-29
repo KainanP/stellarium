@@ -50,6 +50,10 @@ private slots:
 	void benchmarkSphericalCap();
 	void benchmarkGetIntersection();
 	void testSerialize();
+	void testHorizonPolygon_data();
+	void testHorizonPolygon();
+	void testPolygonAroundPole_data();
+	void testPolygonAroundPole();
 	void benchmarkCreatePolygon();
 private:
 	// define a few polygonal shapes on the unit sphere. These should be Counterclockwise as seen from the inside.
