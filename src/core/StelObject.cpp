@@ -40,6 +40,20 @@
 #include <QDebug>
 #include <QSettings>
 
+namespace
+{
+//! Settings besides object, observer, location and date that change rise, transit and set times:
+//! the refraction at the horizon, i.e. the atmosphere flag, pressure and temperature (see getRTSTime()).
+//! The cached RTS results in the info string and info map must be recomputed when they change (#4796).
+Vec3d rtsRefractionConditions(const StelCore* core)
+{
+	const StelSkyDrawer* drawer = core->getSkyDrawer();
+	if (!drawer->getFlagHasAtmosphere())
+		return Vec3d(0.);
+	return Vec3d(1., drawer->getAtmospherePressure(), drawer->getAtmosphereTemperature());
+}
+}
+
 int StelObject::stelObjectPMetaTypeID = qRegisterMetaType<StelObjectP>();
 
 Vec3d StelObject::getEquinoxEquatorialPos(const StelCore* core) const
@@ -844,6 +858,7 @@ QString StelObject::getCommonInfoString(const StelCore *core, const InfoStringGr
 		static int prevYear, prevMonth, prevDay;
 		static QString prevObjStr, prevPlanet;
 		static double prevLatitude, prevLongitude;
+		static Vec3d prevRefraction;
 
 		const bool isSun = (getEnglishName()=="Sun");
 		static Vec4d rts;
@@ -859,8 +874,9 @@ QString StelObject::getCommonInfoString(const StelCore *core, const InfoStringGr
 			locationChanged = true;
 		}
 
-		// Avoid frequent RTS recalculation
-		if ((currentObjStr != prevObjStr) || (currentPlanet != prevPlanet) || dayChanged || locationChanged)
+		// Avoid frequent RTS recalculation. Refraction at the horizon (atmosphere, pressure, temperature) shifts the times, too.
+		const Vec3d currentRefraction = rtsRefractionConditions(core);
+		if ((currentObjStr != prevObjStr) || (currentPlanet != prevPlanet) || dayChanged || locationChanged || (currentRefraction != prevRefraction))
 		{
 			rts = getRTSTime(core);
 		}
@@ -1056,6 +1072,7 @@ QString StelObject::getCommonInfoString(const StelCore *core, const InfoStringGr
 		prevDay = currentDay;
 		prevLatitude = currentLatitude;
 		prevLongitude = currentLongitude;
+		prevRefraction = currentRefraction;
 		prevPlanet = currentPlanet;
 	}
 
@@ -1428,6 +1445,7 @@ QString StelObject::getCommonNarration(const StelCore *core, const InfoStringGro
 		static int prevYear, prevMonth, prevDay;
 		static QString prevObjStr, prevPlanet;
 		static double prevLatitude, prevLongitude;
+		static Vec3d prevRefraction;
 
 		const bool isSun = (getEnglishName()=="Sun");
 		static Vec4d rts;
@@ -1443,8 +1461,9 @@ QString StelObject::getCommonNarration(const StelCore *core, const InfoStringGro
 			locationChanged = true;
 		}
 
-		// Avoid frequent RTS recalculation
-		if ((currentObjStr != prevObjStr) || (currentPlanetName != prevPlanet) || dayChanged || locationChanged)
+		// Avoid frequent RTS recalculation. Refraction at the horizon (atmosphere, pressure, temperature) shifts the times, too.
+		const Vec3d currentRefraction = rtsRefractionConditions(core);
+		if ((currentObjStr != prevObjStr) || (currentPlanetName != prevPlanet) || dayChanged || locationChanged || (currentRefraction != prevRefraction))
 		{
 			rts = getRTSTime(core);
 		}
@@ -1590,6 +1609,7 @@ QString StelObject::getCommonNarration(const StelCore *core, const InfoStringGro
 		prevDay = currentDay;
 		prevLatitude = currentLatitude;
 		prevLongitude = currentLongitude;
+		prevRefraction = currentRefraction;
 		prevPlanet = currentPlanetName;
 	}
 
@@ -1870,6 +1890,7 @@ QVariantMap StelObject::getInfoMap(const StelCore *core) const
 	static Vec4d rts;
 	static QString prevObjStr, prevPlanet;
 	static double prevLatitude, prevLongitude;
+	static Vec3d prevRefraction;
 	bool dayChanged = false;
 	bool locationChanged = false;
 	if ((currentYear != prevYear) || (currentMonth != prevMonth) || (currentDay != prevDay))
@@ -1882,8 +1903,9 @@ QVariantMap StelObject::getInfoMap(const StelCore *core) const
 		locationChanged = true;
 	}
 
-	// Avoid frequent RTS recalculation
-	if ((currentObjStr != prevObjStr) || (currentPlanet != prevPlanet) || dayChanged || locationChanged)
+	// Avoid frequent RTS recalculation. Refraction at the horizon (atmosphere, pressure, temperature) shifts the times, too.
+	const Vec3d currentRefraction = rtsRefractionConditions(core);
+	if ((currentObjStr != prevObjStr) || (currentPlanet != prevPlanet) || dayChanged || locationChanged || (currentRefraction != prevRefraction))
 	{
 		rts = getRTSTime(core);
 	}
@@ -1937,6 +1959,7 @@ QVariantMap StelObject::getInfoMap(const StelCore *core) const
 	prevDay = currentDay;
 	prevLatitude = currentLatitude;
 	prevLongitude = currentLongitude;
+	prevRefraction = currentRefraction;
 	prevPlanet = currentPlanet;
 
 	return map;
