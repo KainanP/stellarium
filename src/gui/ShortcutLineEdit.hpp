@@ -58,6 +58,9 @@ signals:
 	void contentsChanged();
 
 protected:
+	//! Takes every key combination for itself, so that typing a shortcut of an existing action
+	//! records it here instead of triggering that action (GH #1294).
+	bool event(QEvent *e) override;
 	void keyPressEvent(QKeyEvent *e) override;
 	void focusInEvent(QFocusEvent *e) override;
 	void focusOutEvent(QFocusEvent *e) override;

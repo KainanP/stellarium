@@ -78,6 +78,21 @@ void ShortcutLineEdit::setContents(QKeySequence ks)
 	emit contentsChanged();
 }
 
+bool ShortcutLineEdit::event(QEvent *e)
+{
+	// Before a key press reaches this widget, Qt asks the focus widget with a ShortcutOverride event
+	// whether it wants the key itself. Without accepting it, a key combination which is already the shortcut
+	// of an action (e.g. Alt+C, the ocular crosshairs) triggers that action instead of being recorded here,
+	// and the first key of a multi-key shortcut (e.g. Alt+I of Alt+I,1) starts that sequence. Every key
+	// pressed here is meant as part of the new shortcut.
+	if (e->type() == QEvent::ShortcutOverride)
+	{
+		e->accept();
+		return true;
+	}
+	return QLineEdit::event(e);
+}
+
 void ShortcutLineEdit::keyPressEvent(QKeyEvent *e)
 {
 	int nextKey = e->key();

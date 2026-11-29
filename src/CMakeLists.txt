@@ -986,6 +986,16 @@ IF(ENABLE_TESTING)
      ADD_TEST(testPrecession testPrecession)
      SET_TARGET_PROPERTIES(testPrecession PROPERTIES FOLDER "src/tests")
 
+     SET(tests_testShortcutLineEdit_SRCS
+          tests/testShortcutLineEdit.hpp
+          tests/testShortcutLineEdit.cpp
+     )
+     ADD_EXECUTABLE(testShortcutLineEdit ${tests_testShortcutLineEdit_SRCS})
+     TARGET_LINK_LIBRARIES(testShortcutLineEdit ${TESTS_LIBRARIES} Qt${QT_VERSION_MAJOR}::Widgets)
+     ADD_DEPENDENCIES(buildTests testShortcutLineEdit)
+     ADD_TEST(testShortcutLineEdit testShortcutLineEdit)
+     SET_TARGET_PROPERTIES(testShortcutLineEdit PROPERTIES FOLDER "src/tests")
+
      SET(tests_testSiderealTime_SRCS
           tests/testSiderealTime.hpp
           tests/testSiderealTime.cpp
