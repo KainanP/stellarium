@@ -462,6 +462,29 @@ inline void unprojectOctahedron(Vec3d& v, const Vec3d& sideDirection)
 	v.normalize();
 }
 
+// Segments of the side contours carry edge flags: a segment is part of the outline if one of its vertices has the flag.
+// The splitting on the octahedron planes inserts vertices without the flag, so a segment between two such vertices is
+// left out. That is right for the segments which only close the pieces along the planes, which have the polygon on both
+// sides, but not for a piece of a real edge between two crossings of different planes (an edge which crosses azimuth 0 and
+// the equator), nor for a real edge which lies exactly on a plane, e.g. a horizon line exactly on the equator (GH #4022).
+// For such segments, check on the fill (which must be complete) whether the polygon is only on one side.
+bool OctahedronPolygon::separatesFill(const Vec3d& a, const Vec3d& b) const
+{
+	Vec3d mid = a+b;
+	Vec3d normal = a^b;
+	if (mid.normSquared()<1e-12 || normal.normSquared()<1e-24)
+		return false;
+	mid.normalize();
+	normal.normalize();
+	// Points just next to the middle of the segment, on both sides of it
+	static const double offset = 1e-7;
+	Vec3d left = mid+normal*offset;
+	Vec3d right = mid-normal*offset;
+	left.normalize();
+	right.normalize();
+	return contains(left)!=contains(right);
+}
+
 void OctahedronPolygon::updateVertexArray()
 {
 	Q_ASSERT(sides.size()==8);
@@ -509,36 +532,34 @@ void OctahedronPolygon::updateVertexArray()
 				//qDebug() << "Found a CW triangle - discarding!";
 			}
 		}
+	}
 
-		// Now compute the outline contours, getting rid of non edge segments
-		EdgeVertex previous;
+	// Now compute the outline contours, getting rid of non edge segments.
+	// This needs the complete fill (see separatesFill()), so it is done after all sides are tesselated.
+	for (int sidenb=0;sidenb<8;++sidenb)
+	{
+		const Vec3d& sideDirection = sideDirections[sidenb];
 		for (const auto& c : std::as_const(sides[sidenb]))
 		{
 			Q_ASSERT(!c.isEmpty());
-			previous = c.first();
+			EdgeVertex previous = c.first();
 			unprojectOctahedron(previous.vertex, sideDirection);
-			for (int j=0;j<c.size()-1;++j)
+			EdgeVertex first = previous;
+			for (int j=0;j<c.size();++j)
 			{
-				if (previous.edgeFlag || c.at(j+1).edgeFlag)
+				// The last point connects with the first point
+				EdgeVertex next = first;
+				if (j<c.size()-1)
+				{
+					next = c.at(j+1);
+					unprojectOctahedron(next.vertex, sideDirection);
+				}
+				if (previous.edgeFlag || next.edgeFlag || separatesFill(previous.vertex, next.vertex))
 				{
 					outlineCachedVertexArray.vertex.append(previous.vertex);
-					previous=c.at(j+1);
-					unprojectOctahedron(previous.vertex, sideDirection);
-					outlineCachedVertexArray.vertex.append(previous.vertex);
+					outlineCachedVertexArray.vertex.append(next.vertex);
 				}
-				else
-				{
-					previous=c.at(j+1);
-					unprojectOctahedron(previous.vertex, sideDirection);
-				}
-			}
-			// Last point connects with first point
-			if (previous.edgeFlag || c.first().edgeFlag)
-			{
-				outlineCachedVertexArray.vertex.append(previous.vertex);
-				outlineCachedVertexArray.vertex.append(c.first().vertex);
-				Q_ASSERT(outlineCachedVertexArray.vertex.last() == outlineCachedVertexArray.vertex.at(outlineCachedVertexArray.vertex.length()-1));
-				unprojectOctahedron(outlineCachedVertexArray.vertex.last(), sideDirection);
+				previous = next;
 			}
 		}
 	}

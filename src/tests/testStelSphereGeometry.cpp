@@ -617,7 +617,13 @@ void TestStelSphericalGeometry::testHorizonPolygon_data()
 {
 	QTest::addColumn<AzAltList>("azAlt");
 
-	// The zero horizon as it was before fa8136e8, with one point slightly below 0 added (GH #4022)
+	// The zero horizon as it was before fa8136e8: exactly 0 except for small spikes at the cardinal points (GH #4022)
+	AzAltList zero = {{90.1,0},{92,0},{95,0},{100,0},{105,0},{135,0},{179.9,0},{180,0.01},{180.1,0},
+			  {185,0},{200,0},{205,0},{215,0},{225,0},{269.9,0},{270,0.01},{270.1,0},{315,0},{359.9,0},
+			  {0,0.01},{0.1,0},{45,0},{89.9,0},{90,0.01}};
+	QTest::newRow("zero line") << zero;
+
+	// The same with one point slightly below 0 added (GH #4022)
 	AzAltList zeroWithDip = {{90.1,0},{92,0},{95,0},{100,0},{105,0},{121.9772,-0.0078},{135,0},{179.9,0},{180,0.01},{180.1,0},
 						     {185,0},{200,0},{205,0},{215,0},{225,0},{269.9,0},{270,0.01},{270.1,0},{315,0},{359.9,0},
 						     {0,0.01},{0.1,0},{45,0},{89.9,0},{90,0.01}};
@@ -658,6 +664,24 @@ void TestStelSphericalGeometry::testHorizonPolygon()
 		StelUtils::spheToRect((180.-az)*M_PI_180, (minAlt-2.)*M_PI_180, below);
 		QVERIFY2(!ground->contains(above), qPrintable(QString("point above the horizon at azimuth %1 is inside the ground").arg(az)));
 		QVERIFY2(ground->contains(below), qPrintable(QString("point below the horizon at azimuth %1 is not inside the ground").arg(az)));
+	}
+
+	// The outline (the horizon line) must go all around
+	const QVector<Vec3d> outline = ground->getOutlineVertexArray().vertex;
+	QVERIFY(outline.size()%2==0);
+	for (int az=0; az<360; az+=5)
+	{
+		Vec3d dir;
+		StelUtils::spheToRect((180.-az-2.5)*M_PI_180, 0., dir); // between the points of the lines above
+		bool covered=false;
+		for (int i=0; i+1<outline.size() && !covered; i+=2)
+		{
+			// The segment crosses the vertical circle through dir
+			const Vec3d n(dir[1], -dir[0], 0.);
+			const double s1 = n*outline.at(i), s2 = n*outline.at(i+1);
+			covered = s1*s2<=0. && (outline.at(i)+outline.at(i+1))*dir>0. && std::fabs(outline.at(i)[2])<0.05 && std::fabs(outline.at(i+1)[2])<0.05;
+		}
+		QVERIFY2(covered, qPrintable(QString("no horizon line at azimuth %1").arg(az+2.5)));
 	}
 }
 
