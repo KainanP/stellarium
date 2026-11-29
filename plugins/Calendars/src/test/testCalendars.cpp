@@ -1039,6 +1039,8 @@ void TestCalendars::testMesoamerican()
 		 qPrintable(QString("fixedFromJD %1 vs fixedFromJulian %2")
 			    .arg(Calendar::fixedFromJD(584282.5, false))
 			    .arg(JulianCalendar::fixedFromJulian({-3114, 9, 6}))  ));
+	// The default correlation is stored as a constant, see MayaLongCountCalendar.cpp.
+	QCOMPARE(MayaLongCountCalendar::mayanEpoch, long(Calendar::fixedFromJD(584283, false)));
 	const int mlc0=MayaLongCountCalendar::fixedFromMayanLongCount({0, 0, 0, 0, 0});
 	QVERIFY2(mlc0 == GregorianCalendar::fixedFromGregorian({-3113, 8, 11}),
 		 qPrintable(QString("MayaLongCount{0, 0, 0, 0, 0}=%1 vs fixedFromGregorian{-3113,8,11}=%2")

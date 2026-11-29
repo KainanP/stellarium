@@ -25,7 +25,10 @@
 #include "StelCore.hpp"
 
 
-const int AztecXihuitlCalendar::aztecCorrelation = JulianCalendar::fixedFromJulian({1521, JulianCalendar::august, 13});
+// A plain constant (= JulianCalendar::fixedFromJulian({1521, JulianCalendar::august, 13})), not a function call:
+// AztecTonalpohualliCalendar initializes its correlation from it in another file, and C++ does not order dynamic
+// initialization across files (wrong results with LTO, #2591).
+const int AztecXihuitlCalendar::aztecCorrelation = 555403;
 const int AztecXihuitlCalendar::aztecXihuitlCorrelation = aztecCorrelation - aztecXihuitlOrdinal({11, 2});
 
 

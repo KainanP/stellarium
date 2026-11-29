@@ -22,7 +22,9 @@
 #include "StelApp.hpp"
 #include "StelCore.hpp"
 
-long int MayaLongCountCalendar::mayanEpoch=fixedFromJD(584283, false);
+// A plain constant (= fixedFromJD(584283, false)), not a function call: the Haab and Tzolkin epochs are initialized
+// from it in other files, and C++ does not order dynamic initialization across files (wrong results with LTO, #2591).
+long int MayaLongCountCalendar::mayanEpoch=-1137142;
 
 MayaLongCountCalendar::MayaLongCountCalendar(double jd): Calendar(jd)
 {

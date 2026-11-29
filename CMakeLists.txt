@@ -409,7 +409,6 @@ ENDIF()
 
 # This activates Link Time Optimization
 # LTO has longer build times but optimizes code (smaller by 15-20 percents)
-# LTO fails a test for unknown reasons on Linux/GCC and on Windows/MSVC.
 IF(ENABLE_LTO)
      IF(WIN32 AND MSVC)
           SET(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /GL")
