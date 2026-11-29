@@ -22,6 +22,7 @@
 #include "SyncServerHandlers.hpp"
 #include "SyncServerEventSenders.hpp"
 
+#include <QNetworkProxy>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimerEvent>
@@ -65,6 +66,8 @@ bool SyncServer::start(quint16 port)
 	if(qserver->isListening())
 		stop();
 
+	// The application-wide proxy (if any) is meant for downloads: an HTTP proxy cannot listen.
+	qserver->setProxy(QNetworkProxy::NoProxy);
 	bool ok = qserver->listen(QHostAddress::Any, port);
 	if(ok)
 	{

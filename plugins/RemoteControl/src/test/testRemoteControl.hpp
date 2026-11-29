@@ -34,6 +34,8 @@ private slots:
     void testPaths();
     void testMultipartFile_data();
     void testMultipartFile();
+    void testListenWithApplicationProxy_data();
+    void testListenWithApplicationProxy();
 
 private:
     QTemporaryDir tempDir;

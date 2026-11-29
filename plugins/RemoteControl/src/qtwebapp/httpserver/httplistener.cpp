@@ -7,6 +7,7 @@
 #include "httpconnectionhandler.h"
 #include "httpconnectionhandlerpool.h"
 #include <QCoreApplication>
+#include <QNetworkProxy>
 
 HttpListener::HttpListener(const HttpListenerSettings &settings, HttpRequestHandler* requestHandler, QObject *parent)
     : QTcpServer(parent)
@@ -37,6 +38,9 @@ void HttpListener::listen()
     }
     QString host = settings.host;
     int port=settings.port;
+    // Accept connections directly: an application-wide HTTP proxy (set from the
+    // Stellarium proxy settings or http_proxy) cannot listen, so listen() would fail.
+    setProxy(QNetworkProxy::NoProxy);
     QTcpServer::listen(host.isEmpty() ? QHostAddress::Any : QHostAddress(host), port);
     if (!isListening())
     {

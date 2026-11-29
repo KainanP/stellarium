@@ -20,9 +20,11 @@
 #include "testRemoteControl.hpp"
 #include <QDir>
 #include <QFile>
+#include <QNetworkProxy>
 #include <QScopedPointer>
 #include <QTcpServer>
 
+#include "qtwebapp/httpserver/httplistener.h"
 #include "qtwebapp/httpserver/httprequest.h"
 #include "qtwebapp/httpserver/httpresponse.h"
 #include "qtwebapp/httpserver/staticfilecontroller.h"
@@ -153,4 +155,35 @@ void TestRemoteControl::testMultipartFile()
     QVERIFY(uploadedFile->isOpen());
     QCOMPARE(request.getParameter("file"), QByteArray("upload.txt"));
     QCOMPARE(uploadedFile->readAll(), expectedContents);
+}
+
+void TestRemoteControl::testListenWithApplicationProxy_data()
+{
+    QTest::addColumn<int>("proxyType");
+
+    QTest::newRow("no proxy") << int(QNetworkProxy::NoProxy);
+    QTest::newRow("HTTP proxy") << int(QNetworkProxy::HttpProxy);
+    QTest::newRow("SOCKS5 proxy") << int(QNetworkProxy::Socks5Proxy);
+}
+
+void TestRemoteControl::testListenWithApplicationProxy()
+{
+    QFETCH(int, proxyType);
+
+    // StelApp::setupNetworkProxy() installs the configured proxy for the whole application.
+    // It points to a closed port here: the server must not try to use it at all.
+    const QNetworkProxy oldProxy = QNetworkProxy::applicationProxy();
+    QNetworkProxy::setApplicationProxy(QNetworkProxy(QNetworkProxy::ProxyType(proxyType), "127.0.0.1", 9));
+
+    // Empty host = all interfaces, the plugin's default. (Qt never proxies a server bound to a loopback address.)
+    HttpListenerSettings settings;
+    settings.port = 0;
+    HttpRequestHandler handler;
+    HttpListener listener(settings, &handler);
+    const bool listening = listener.isListening();
+    const QString error = listener.errorString();
+    listener.close();
+    QNetworkProxy::setApplicationProxy(oldProxy);
+
+    QVERIFY2(listening, qPrintable(error));
 }
