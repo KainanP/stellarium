@@ -35,7 +35,6 @@
 #include <QFile>
 #include <QSettings>
 #include <QString>
-#include <QBuffer>
 #include <QRegularExpression>
 #if (QT_VERSION < QT_VERSION_CHECK(6,0,0))
 #include <QTextCodec>
@@ -549,38 +548,69 @@ void SolarSystemEditor::initMinorPlanetData()
 	// Open file
 	if (dcdata.open(QIODevice::ReadOnly))
 	{
-		QByteArray data = StelUtils::uncompress(dcdata);
+		const QByteArray data = StelUtils::uncompress(dcdata);
 		dcdata.close();
 
 		//check if decompressing was successful
 		if(data.isEmpty())
 			return;
 
-		//create and open a QBuffer for reading
-		QBuffer buf(&data);
-		buf.open(QIODevice::ReadOnly);
-		unsigned int numLines = 0;
-
-		// regular expression to find the comments and empty lines
-		static const QRegularExpression commentRx("^(\\s*#.*|\\s*)$");
-
-		while (!buf.atEnd())
+		// The file has about 900000 records ("number<TAB>date<TAB>discoverer"), so it is parsed
+		// on the raw bytes, without a regular expression and a QStringList per line.
+		// Dates and discoverers repeat a lot (about 12000 and 2200 distinct values):
+		// all records with the same value share one implicitly shared QString.
+		QHash<QByteArray, QString> sharedStrings;
+		const auto sharedString = [&sharedStrings](const QByteArray& bytes) -> QString
 		{
-			QString line = QString::fromUtf8(buf.readLine());
+			auto it = sharedStrings.constFind(bytes);
+			if (it == sharedStrings.cend())
+				it = sharedStrings.insert(bytes, QString::fromUtf8(bytes));
+			return it.value();
+		};
+		const auto isBlank = [](char c) { return c==' ' || c=='\t' || c=='\n' || c=='\r' || c=='\v' || c=='\f'; };
 
-			// Skip comments
-			if (commentRx.match(line).hasMatch() || line.startsWith("//"))
+		unsigned int numLines = 0;
+		const char* const begin = data.constData();
+		const qsizetype size = data.size();
+		qsizetype pos = 0;
+		while (pos < size)
+		{
+			qsizetype eol = data.indexOf('\n', pos);
+			if (eol < 0)
+				eol = size;
+			const char* const line = begin + pos;
+			const qsizetype lineLength = eol - pos;
+			pos = eol + 1;
+
+			// Skip comments and empty lines
+			qsizetype first = 0;
+			while (first < lineLength && isBlank(line[first]))
+				++first;
+			if (first == lineLength || line[first] == '#' || (lineLength >= 2 && line[0] == '/' && line[1] == '/'))
 				continue;
 
-			numLines++;
-			QStringList list=line.split("\t");
-			int number = list.at(0).trimmed().toInt();
-			// The first entry is the date of discovery, the second is the name of discoverer
-			DiscoveryCircumstances discovery(list.at(1).trimmed(), list.at(2).trimmed());
+			// Split into the first three tab-separated fields
+			qsizetype fieldStart[3] = {0, 0, 0}, fieldEnd[3] = {0, 0, 0};
+			int field = 0;
+			for (qsizetype i = 0; i <= lineLength && field < 3; ++i)
+			{
+				if (i == lineLength || line[i] == '\t')
+				{
+					fieldEnd[field] = i;
+					if (++field < 3)
+						fieldStart[field] = i + 1;
+				}
+			}
+			if (field < 3)
+				continue;
 
-			numberedMinorPlanets.insert(number, discovery);
+			const auto fieldBytes = [&](int f) { return QByteArray::fromRawData(line + fieldStart[f], fieldEnd[f] - fieldStart[f]).trimmed(); };
+
+			numLines++;
+			const int number = fieldBytes(0).toInt();
+			// The first entry is the date of discovery, the second is the name of discoverer
+			numberedMinorPlanets.insert(number, DiscoveryCircumstances(sharedString(fieldBytes(1)), sharedString(fieldBytes(2))));
 		}
-		buf.close();
 		qInfo().noquote() << "Loaded" << numLines << "discovery circumstances records for minor planets...";
 	}
 }
