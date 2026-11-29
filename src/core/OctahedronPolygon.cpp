@@ -24,6 +24,8 @@
 
 #include <QFile>
 
+#include <deque>
+
 // Note on changes inflicted by Qt6:
 
 // Apparently the combination of QVector and QList in Qt6 causes issues in getUnion and getIntersection methods. These are currently (2022) not used.
@@ -410,9 +412,10 @@ bool OctahedronPolygon::triangleContains2D(const Vec3d& a, const Vec3d& b, const
 // Store data for the GLUES tesselation callbacks. This is used as tess->polygonData
 struct OctTessTrianglesCallbackData
 {
-	// TODO: Note that QVector and QList are the same in Qt6! Check how they differ in our use here!
 	QVector<Vec3d> result;			//! Contains the resulting tesselated vertices.
-	QList<Vec3d> tempVertices;		//! Used to store the temporary combined vertices
+	//! Used to store the temporary combined vertices. The tesselator keeps pointers to them until the polygon is finished,
+	//! so they must not move when more are added: std::deque keeps references valid on push_back, QList does not in Qt6.
+	std::deque<Vec3d> tempVertices;
 };
 
 void errorCallback(GLenum errn)
@@ -432,8 +435,8 @@ void combineTrianglesCallback(double coords[3], Vec3d*[4], GLfloat[4], Vec3d** o
 {
 	// Check that the new coordinate lay on the octahedron plane
 	Q_ASSERT(coords[2]<0.000001);
-	userData->tempVertices.append(Vec3d(coords[0], coords[1], coords[2]));
-	*outData = &(userData->tempVertices.last());
+	userData->tempVertices.push_back(Vec3d(coords[0], coords[1], coords[2]));
+	*outData = &(userData->tempVertices.back());
 }
 
 #ifndef NDEBUG
@@ -584,7 +587,8 @@ struct OctTessLineLoopCallbackData
 {
 	SubContour result;				//! Contains the resulting tesselated vertices.
 	QVector<SubContour> resultList;
-	QList<EdgeVertex> tempVertices;	//! Used to store the temporary combined vertices
+	//! Used to store the temporary combined vertices. They must not move while the tesselator works (see above).
+	std::deque<EdgeVertex> tempVertices;
 };
 
 // 8 sides, so sidenb in 0...7
@@ -619,7 +623,7 @@ QVector<SubContour> OctahedronPolygon::tesselateOneSideLineLoop(GLUEStesselator*
 		const SubContour &sc=data.resultList.at(i);
 		if (sc.length()==0)
 			qDebug() << "\tSC" << i << "empty";
-		for (int j=0; i<sc.length(); i++)
+		for (int j=0; j<sc.length(); j++)
 		{
 			qDebug() << "\tSC" << i << "[" << j << "]" << sc.at(j).vertex << "(" << (sc.at(j).edgeFlag ? "edge" : "no edge") << ")";
 		}
@@ -661,8 +665,8 @@ void combineLineLoopCallback(double coords[3], EdgeVertex* vertex_data[4], GLflo
 	// Check that the new coordinate lay on the octahedron plane
 //	Q_ASSERT(fabs(fabs(coords[0])+fabs(coords[1])+fabs(coords[2])-1.)<0.000001);
 	Q_ASSERT(coords[2]<0.000001);
-	userData->tempVertices.append(EdgeVertex(Vec3d(coords[0], coords[1], coords[2]),newFlag));
-	*outData = &(userData->tempVertices.last());
+	userData->tempVertices.push_back(EdgeVertex(Vec3d(coords[0], coords[1], coords[2]),newFlag));
+	*outData = &(userData->tempVertices.back());
 }
 
 #ifndef NDEBUG
