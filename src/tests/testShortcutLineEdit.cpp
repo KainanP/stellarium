@@ -41,7 +41,8 @@ void TestShortcutLineEdit::testRecordsShortcutOfOtherAction()
 	window.addAction(&action);
 	QSignalSpy triggered(&action, &QAction::triggered);
 	window.show();
-	QVERIFY(QTest::qWaitForWindowActive(&window));
+	if (!QTest::qWaitForWindowActive(&window))
+		QSKIP("window activation not available on this platform");
 	edit->setFocus();
 	QVERIFY(edit->hasFocus());
 
@@ -63,7 +64,8 @@ void TestShortcutLineEdit::testRecordsMultiKeySequence()
 	window.addAction(&action);
 	QSignalSpy triggered(&action, &QAction::triggered);
 	window.show();
-	QVERIFY(QTest::qWaitForWindowActive(&window));
+	if (!QTest::qWaitForWindowActive(&window))
+		QSKIP("window activation not available on this platform");
 	edit->setFocus();
 
 	QTest::keyClick(edit, Qt::Key_I, Qt::AltModifier);
