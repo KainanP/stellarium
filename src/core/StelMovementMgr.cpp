@@ -1130,11 +1130,9 @@ void StelMovementMgr::updateMotion(double deltaTime)
 // that will be rendered for this frame.
 void StelMovementMgr::updateVisionVector(double deltaTime)
 {
-	// Specialized setups cannot use this functionality!
-	if (flagInhibitAllAutomoves)
-		return;
-
-	if (flagAutoMove)
+	// Specialized setups cannot use automatic moves or tracking. The view must still stay
+	// locked in the mount frame (below), or it jumps on the next manual move after a time change.
+	if (flagAutoMove && !flagInhibitAllAutomoves)
 	{
 		if (!move.targetObject.isNull())
 		{
@@ -1263,7 +1261,7 @@ void StelMovementMgr::updateVisionVector(double deltaTime)
 	}
 	else // no autoMove
 	{
-		if (flagTracking && objectMgr->getWasSelected()) // Equatorial vision vector locked on selected object
+		if (flagTracking && objectMgr->getWasSelected() && !flagInhibitAllAutomoves) // Equatorial vision vector locked on selected object
 		{
 			Vec3d v;
 			switch (mountMode)

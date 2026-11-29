@@ -515,7 +515,7 @@ private:
 	void changeFov(double deltaFov);
 
 	// Move (a bit) to selected/tracked object until move.coef reaches 1, or auto-follow (track) selected object.
-	// Does nothing if flagInhibitAllAutomoves=true
+	// If flagInhibitAllAutomoves=true, only keeps the view locked in the mount frame (or in J2000 with flagLockEquPos).
 	void updateVisionVector(double deltaTime);
 	void updateAutoZoom(double deltaTime); // Update autoZoom if activated
 
