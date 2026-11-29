@@ -41,7 +41,9 @@
 #include "StelJsonParser.hpp"
 #include "planetsephems/sidereal_time.h"
 
+#include <array>
 #include <cmath>
+#include <set>
 #include <QImage>
 #include <QPainter>
 
@@ -7359,11 +7361,24 @@ bool AstroCalcDialog::findPreciseQuadrature(QPair<double, double>* out, PlanetP 
 	}
 }
 
+// The coarse search below calls findPreciseStationaryPoint() at every sample in the matching direction of motion,
+// and each call walks forward in quarter steps until it passes the next stationary point. Consecutive calls
+// therefore usually join the walk of the previous call and repeat it to the same result. The state of a walk
+// (date, step, previous RA) determines the rest of it, so the states of the last full walk are kept: once a new
+// walk reaches one of them, the remembered result is returned instead of repeating the same evaluations.
+struct AstroCalcDialog::PreciseSearchCache
+{
+	std::set<std::array<double, 3>> states; // (JD, step, previous RA) at the start of each iteration of the last full walk
+	bool found = false;
+	QPair<double, double> result;
+};
+
 QMap<double, double> AstroCalcDialog::findStationaryPointApproach(PlanetP &object1, double startJD, double stopJD)
 {
 	double RA, prevRA, step, step0;
 	QMap<double, double> separations;
 	QPair<double, double> extremum;
+	PreciseSearchCache cache;
 
 	QStringList objects;
 	Q_ASSERT(objects.isEmpty());
@@ -7399,7 +7414,7 @@ QMap<double, double> AstroCalcDialog::findStationaryPointApproach(PlanetP &objec
 				}
 			}
 
-			if (findPreciseStationaryPoint(&extremum, object1, jd, stopJD, step, true))
+			if (findPreciseStationaryPoint(&extremum, object1, jd, stopJD, step, true, &cache))
 			{
 				separations.insert(extremum.first, extremum.second);
 			}
@@ -7408,6 +7423,7 @@ QMap<double, double> AstroCalcDialog::findStationaryPointApproach(PlanetP &objec
 		jd += step;
 	}
 
+	cache = PreciseSearchCache(); // the second walk searches in the other direction
 	step0 = findInitialStep(startJD, stopJD, objects);
 	step = step0;
 	jd = startJD;
@@ -7439,7 +7455,7 @@ QMap<double, double> AstroCalcDialog::findStationaryPointApproach(PlanetP &objec
 				}
 			}
 
-			if (findPreciseStationaryPoint(&extremum, object1, jd, stopJD, step, false))
+			if (findPreciseStationaryPoint(&extremum, object1, jd, stopJD, step, false, &cache))
 			{
 				separations.insert(extremum.first, extremum.second);
 			}
@@ -7451,7 +7467,7 @@ QMap<double, double> AstroCalcDialog::findStationaryPointApproach(PlanetP &objec
 	return separations;
 }
 
-bool AstroCalcDialog::findPreciseStationaryPoint(QPair<double, double> *out, PlanetP object, double JD, double stopJD, double step, bool retrograde)
+bool AstroCalcDialog::findPreciseStationaryPoint(QPair<double, double> *out, PlanetP object, double JD, double stopJD, double step, bool retrograde, PreciseSearchCache *cache)
 {
 	if (out == nullptr)
 		return false;
@@ -7459,8 +7475,21 @@ bool AstroCalcDialog::findPreciseStationaryPoint(QPair<double, double> *out, Pla
 	double prevRA = findRightAscension(JD, object);
 	step /= -2.;
 
+	std::set<std::array<double, 3>> states;
+	bool found = false;
 	while (true)
 	{
+		if (cache)
+		{
+			const std::array<double, 3> state = {JD, step, prevRA};
+			if (cache->states.count(state)) // the rest of this walk was done by the previous call
+			{
+				*out = cache->result;
+				return cache->found;
+			}
+			states.insert(state);
+		}
+
 		JD += step;
 		double RA = findRightAscension(JD, object);
 
@@ -7473,21 +7502,18 @@ bool AstroCalcDialog::findPreciseStationaryPoint(QPair<double, double> *out, Pla
 				if (out->second > findRightAscension(JD - 5.0, object))
 				{
 					out->second = -1.0;
-					return true;
+					found = true;
 				}
-				else
-					return false;
 			}
 			else
 			{
 				if (out->second < findRightAscension(JD - 5.0, object))
 				{
 					out->second = 1.0;
-					return true;
+					found = true;
 				}
-				else
-					return false;
 			}
+			break;
 		}
 		if (retrograde)
 		{
@@ -7502,8 +7528,16 @@ bool AstroCalcDialog::findPreciseStationaryPoint(QPair<double, double> *out, Pla
 		prevRA = RA;
 
 		if (JD > stopJD)
-			return false;
+			break;
 	}
+
+	if (cache)
+	{
+		cache->states = std::move(states);
+		cache->found = found;
+		cache->result = *out;
+	}
+	return found;
 }
 
 // return J2000 RA of a planetary object (without aberration)
