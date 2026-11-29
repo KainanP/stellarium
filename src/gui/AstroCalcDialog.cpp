@@ -7079,6 +7079,11 @@ QMap<double, double> AstroCalcDialog::findClosestApproach(PlanetP& object1, Stel
 	objects.append(object1->getEnglishName());
 	objects.append(object2->getEnglishName());
 	double step0 = findInitialStep(startJD, stopJD, objects);
+	// Seen from Earth, the inner planets move fast around inferior conjunction, so the separation from another body
+	// can have two minima less than 4 weeks apart (e.g. Mars and Mercury on 2025-10-19 and 2025-11-13).
+	// Steps of 10 days could jump over the second one, depending on where the search started (#3771).
+	if (objects.contains("Mercury") || objects.contains("Venus"))
+		step0 = qMin(step0, 2.5);
 	double step = step0;
 	double jd = startJD;
 	double prevDist = findDistance(jd, object1, object2, mode);
