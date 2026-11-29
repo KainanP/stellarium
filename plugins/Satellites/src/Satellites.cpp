@@ -1679,14 +1679,26 @@ QStringList Satellites::listAllIds() const
 	return result;
 }
 
-bool Satellites::add(const TleData& tleData)
+QSet<QString> Satellites::getSatelliteIDs() const
+{
+	QSet<QString> satIDs;
+	satIDs.reserve(satellites.size());
+	for (const auto& sat : satellites)
+	{
+		if (sat->initialized)
+			satIDs.insert(sat->getID());
+	}
+	return satIDs;
+}
+
+bool Satellites::add(const TleData& tleData, QSet<QString>& satIDs)
 {
 	// More validation?
 	if (tleData.id.isEmpty() || tleData.name.isEmpty() || tleData.first.isEmpty() || tleData.second.isEmpty())
 		return false;
 
-	// Duplicates check
-	if (searchByID(tleData.id)!=nullptr)
+	// Duplicates check (same as searchByID(), without a linear search for every new satellite)
+	if (satIDs.contains(tleData.id))
 		return false;
 
 	QVariantList hintColor;
@@ -1752,6 +1764,7 @@ bool Satellites::add(const TleData& tleData)
 	{
 		qDebug() << "[Satellites] satellite added:" << tleData.id << tleData.name;
 		satellites.append(sat);
+		satIDs.insert(tleData.id);
 		sat->setNew();		
 		return true;
 	}
@@ -2115,9 +2128,10 @@ void Satellites::add(const TleDataList& newSatellites)
 		satelliteListModel->beginSatellitesChange();
 	
 	int numAdded = 0;
+	QSet<QString> satIDs = getSatelliteIDs();
 	for (const auto& tleSet : newSatellites)
 	{
-		if (add(tleSet))
+		if (add(tleSet, satIDs))
 		{
 			numAdded++;
 		}
@@ -3014,12 +3028,13 @@ void Satellites::updateSatellites(TleDataHash& newTleSets)
 	
 	// Only those not in the loaded collection have remained
 	// (autoAddEnabled is not checked, because it's already in the flags)
+	QSet<QString> satIDs = getSatelliteIDs();
 	for (const auto& tleData : newTleSets)
 	{
 		if (tleData.addThis)
 		{
 			// Add the satellite...
-			if (add(tleData))
+			if (add(tleData, satIDs))
 				addedCount++;
 		}
 	}

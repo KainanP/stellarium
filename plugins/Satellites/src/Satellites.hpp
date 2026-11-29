@@ -796,8 +796,12 @@ private:
 	//! @warning Use only in other methods! Does not update satelliteListModel!
 	//! @todo This probably could be done easier if Satellite had a constructor
 	//! accepting TleData... --BM
+	//! @param satIDs the IDs of the satellites in the collection (see getSatelliteIDs()); the ID of an added satellite is
+	//! inserted, so that a series of additions needs only one set.
 	//! @returns true if the addition was successful.
-	bool add(const TleData& tleData);
+	bool add(const TleData& tleData, QSet<QString>& satIDs);
+	//! The IDs of the (initialized) satellites in the collection: the duplicates check of add().
+	QSet<QString> getSatelliteIDs() const;
 	//! Guess the groups of satellites
 	QStringList guessGroups(const TleData& tleData);	
 	//! Get the standard magnitude and RCS data for satellite
