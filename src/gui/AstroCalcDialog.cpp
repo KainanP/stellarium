@@ -7069,7 +7069,7 @@ double AstroCalcDialog::findMaxStepForMoon(const PlanetP& object1, const StelObj
 		else if (object1->getPlanetType()==Planet::isMoon && object1->getParent()==planet2)
 			period = object1->getSiderealPeriod();
 	}
-	return period > 0. ? period / 10. : std::numeric_limits<double>::infinity();
+	return period > 0. ? period / 6. : std::numeric_limits<double>::infinity();
 }
 
 QMap<double, double> AstroCalcDialog::findClosestApproach(PlanetP& object1, StelObjectP& object2, const double startJD, const double stopJD, const double maxSeparation, const int mode)

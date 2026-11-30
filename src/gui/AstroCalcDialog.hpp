@@ -669,7 +669,7 @@ private:
 	//! Finding the initial time steps for interactions
 	double findInitialStep(double startJD, double stopJD, QStringList &objects);
 	//! Largest time step (days) for finding the closest approaches of a moon and its planet (in either order):
-	//! a tenth of the moon's orbital period. Returns infinity for other pairs.
+	//! a sixth of the moon's orbital period. Returns infinity for other pairs.
 	static double findMaxStepForMoon(const PlanetP& object1, const StelObjectP& object2);
 	//! Finding the celestial event
 	bool findPrecise(QPair<double, double>* out, PlanetP object1, StelObjectP object2, double JD, double step, int prevSign, int mode);
