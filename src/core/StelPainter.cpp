@@ -2821,7 +2821,8 @@ std::vector<Vec4f> StelPainter::computeWideLineTriangles(const float* lineVertDa
 					// This is the outer corner of a joint. Extrapolate beginning
 					// of the current line back to the intersection, unless it's too far.
 					const Vec2f extension = lineDirNDC*currT;
-					if((extension*viewportSize*0.5f).norm() > maxMiterExtension)
+					// An exact reversal gives an infinite or NaN extension; !(x <= limit) is true for NaN too
+					if(!((extension*viewportSize*0.5f).norm() <= maxMiterExtension))
 						return Joint::Bevel;
 					currV0 += extension;
 					return Joint::Miter;

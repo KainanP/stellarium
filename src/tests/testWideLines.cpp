@@ -115,9 +115,20 @@ void TestWideLines::testFoldBackStaysNearLine()
 	         qPrintable(QString("Wide line reaches %1 px from the polyline").arg(double(maxDist))));
 }
 
+void TestWideLines::testFullReversalStaysNearLine_data()
+{
+	QTest::addColumn<QVector<float>>("polyline");
+	QTest::newRow("diagonal")   << QVector<float>{100,100, 1000,1000, 100,100};
+	// Axis-aligned reversals: one component of the line direction is exactly 0,
+	// so an unlimited miter extension is (inf, NaN) and its length is NaN.
+	QTest::newRow("horizontal") << QVector<float>{100,100, 1000,100, 100,100};
+	QTest::newRow("vertical")   << QVector<float>{100,100, 100,900, 100,100};
+}
+
 void TestWideLines::testFullReversalStaysNearLine()
 {
-	const std::vector<float> xy = {100,100, 1000,1000, 100,100};
+	QFETCH(QVector<float>, polyline);
+	const std::vector<float> xy(polyline.begin(), polyline.end());
 	const float width = 4;
 	const auto px = wideLineStripPixels(xy, width);
 	QVERIFY2(allFinite(px), "Wide line of a reversing polyline has non-finite vertices");

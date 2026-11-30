@@ -30,6 +30,7 @@ Q_OBJECT
 private slots:
 	void testRightAngleJointIsMitered();
 	void testFoldBackStaysNearLine();
+	void testFullReversalStaysNearLine_data();
 	void testFullReversalStaysNearLine();
 	void testCollinearSegments();
 };
