@@ -3804,37 +3804,58 @@ double Planet::getSpheroidAngularRadius(const StelCore* core) const
 
 namespace
 {
-// Whether the disk of a sphere of radius rad (AU) centred at pos (J2000, AU from the observer) reaches into the viewport.
-bool diskReachesViewport(const StelCore* core, const Vec3d& pos, const double rad)
+// Whether the disk of a spheroid reaches into the viewport of prj (a J2000 projector).
+// The spheroid is centred at pos (J2000, AU from the observer), has the equatorial radius rad (AU),
+// and the polar radius rad*oneMinusOblateness along the unit vector axis (J2000).
+bool diskReachesViewport(const StelProjectorP& prj, const Vec3d& pos, const double rad, const Vec3d& axis, double oneMinusOblateness)
 {
 	const double dist = pos.norm();
 	if (rad >= dist)
-		return true; // we are inside the sphere
-	// The disk covers a cap of angular radius asin(rad/dist) around the direction to the centre.
+		return true; // we are inside the bounding sphere
+	// Quick reject with the bounding sphere, whose disk covers a cap of angular radius asin(rad/dist) around the direction to the centre.
 	// (Planet::draw() tests the centre with the radius atan(rad/dist) at the projection centre, which the projection may stretch near the edge.)
-	const Vec3d n = pos/dist;
-	const double sinRadius = rad/dist;
-	const double cosRadius = std::sqrt(1.-sinRadius*sinRadius);
-	const SphericalCap diskCap(n, cosRadius);
-	const StelProjectorP prj = core->getProjection(StelCore::FrameJ2000);
-	// Quick reject. The bounding cap encloses the whole viewport and more (e.g. around its corners), so this alone is not enough:
+	// The bounding cap of the viewport encloses the whole viewport and more (e.g. around its corners), so this alone is not enough:
 	// a bright planet drawn just off screen would still darken the view through luminance adaptation.
-	if (!prj->getBoundingCap().intersects(diskCap))
+	const double sinRadius = rad/dist;
+	if (!prj->getBoundingCap().intersects(SphericalCap(pos/dist, std::sqrt(1.-sinRadius*sinRadius))))
 		return false;
-	// The disk covers the centre of the view?
+
+	// The spheroid is the sphere of radius rad scaled by oneMinusOblateness along the axis: A(x) = x - (1-oneMinusOblateness)*(x.axis)*axis.
+	// Work with the sphere seen from the observer position mapped by the inverse scaling, then map its limb back.
+	if (!(oneMinusOblateness > 0.))
+		oneMinusOblateness = 1.;
+	const auto scale = [&axis](const Vec3d& x, const double f) { return x - axis*((1.-f)*(x*axis)); };
+	const Vec3d c = scale(pos, 1./oneMinusOblateness); // from the observer to the centre, in the space of the sphere
+	const double d2 = c.normSquared();
+	const double rad2 = rad*rad;
+	if (rad2 >= d2)
+		return true; // we are inside the spheroid
+
+	// The disk covers the centre of the view? (Does the ray towards it hit the sphere?)
 	const Vec2d centre = prj->getViewportCenter();
 	Vec3d centreDir;
-	if (prj->unProject(centre[0], centre[1], centreDir) && diskCap.contains(centreDir))
-		return true;
+	if (prj->unProject(centre[0], centre[1], centreDir))
+	{
+		const Vec3d u = scale(centreDir, 1./oneMinusOblateness);
+		const double cu = c*u;
+		if (cu > 0. && d2 - cu*cu/u.normSquared() <= rad2)
+			return true;
+	}
+
 	// Is some point of the limb on screen? 32 samples miss at most a sliver of a corner.
+	// The limb of the sphere seen from the mapped observer, relative to the centre: -rad^2/d * n + rad*sqrt(d^2-rad^2)/d * (cos(a)u + sin(a)v).
+	const double d = std::sqrt(d2);
+	const Vec3d n = c/d;
 	Vec3d u = n ^ (std::fabs(n[2]) < 0.9 ? Vec3d(0., 0., 1.) : Vec3d(1., 0., 0.));
 	u.normalize();
 	const Vec3d v = n ^ u;
+	const Vec3d limbCentre = n*(-rad2/d);
+	const double limbRadius = rad*std::sqrt(d2-rad2)/d;
 	Vec3d win;
 	for (int i=0; i<32; ++i)
 	{
 		const double a = i*(2.*M_PI/32.);
-		if (prj->projectCheck(n*cosRadius + (u*std::cos(a) + v*std::sin(a))*sinRadius, win))
+		if (prj->projectCheck(pos + scale(limbCentre + (u*std::cos(a) + v*std::sin(a))*limbRadius, oneMinusOblateness), win))
 			return true;
 	}
 	return false;
@@ -3996,7 +4017,9 @@ void Planet::draw(StelCore* core, float maxMagLabels, const QFont& planetNameFon
 		if (!cutDimObjects)
 			draw3dModel(core,transfo,static_cast<float>(screenRd), eclipseFactor);
 	}
-	else if (diskReachesViewport(core, getJ2000EquatorialPos(core), (rings ? rings->getSize() : equatorialRadius) * sphereScale))
+	// A body under one pixel whose centre is off screen cannot reach into the viewport.
+	else if (screenRd > 1. && diskReachesViewport(ss->getDrawProjectorJ2000(core), getJ2000EquatorialPos(core), (rings ? rings->getSize() : equatorialRadius) * sphereScale,
+						      (StelCore::matVsop87ToJ2000 * getRotEquatorialToVsop87()).multiplyWithoutTranslation(Vec3d(0., 0., 1.)), oneMinusOblateness))
 	{
 		// The centre is off screen, but the disk still reaches into the viewport (GH #1681), e.g. Jupiter seen from Amalthea,
 		// or a planet near the edge of a wide field of view. Draw the body, but no label or hint at its off-screen centre.

@@ -2018,11 +2018,14 @@ void SolarSystem::draw(StelCore* core)
 	const double eclipseFactor=getSolarEclipseFactor(core).first;
 
 	// Draw the elements
+	drawingBodies = true;
 	for (const auto& p : std::as_const(systemPlanets))
 	{
 		if ( (p != sun) || (/* (p == sun) && */ !(core->getSkyDrawer()->getFlagDrawSunAfterAtmosphere())))
 			p->draw(core, maxMagLabel, font, eclipseFactor);
 	}
+	drawingBodies = false;
+	drawProjectorJ2000.clear();
 	if (nbMarkers>0)
 	{
 		StelPainter sPainter(core->getProjection2d());
@@ -2031,6 +2034,15 @@ void SolarSystem::draw(StelCore* core)
 
 	if (sObjMgr->getFlagSelectedObjectPointer() && getFlagPointer())
 		drawPointer(core);
+}
+
+StelProjectorP SolarSystem::getDrawProjectorJ2000(const StelCore* core)
+{
+	if (!drawingBodies)
+		return core->getProjection(StelCore::FrameJ2000);
+	if (!drawProjectorJ2000)
+		drawProjectorJ2000 = core->getProjection(StelCore::FrameJ2000);
+	return drawProjectorJ2000;
 }
 
 // Finalize the drawing of asteroid markers (inspired from StelSkyDrawer)

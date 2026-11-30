@@ -1001,6 +1001,8 @@ public:
 	bool drawAsteroidMarker(StelCore* core, StelPainter* sPainter, const float x, const float y, Vec3f &color);
 	//! return brightness for markers (from a fader, 0..1)
 	float getMarkerValue() const {return markerFader.getInterstate();}
+	//! The J2000 projector for Planet::draw(). While draw() runs, it is built once per frame on first use and shared by all bodies.
+	StelProjectorP getDrawProjectorJ2000(const StelCore* core);
 
 private slots:
 	//! Called when a new object is selected.
@@ -1375,6 +1377,9 @@ private:
 
 	//! Current number of sources stored in the buffer (still to display)
 	unsigned int nbMarkers = 0;
+	//! Shared J2000 projector of the frame (see getDrawProjectorJ2000()), valid only while draw() draws the bodies.
+	StelProjectorP drawProjectorJ2000;
+	bool drawingBodies = false;
 	std::unique_ptr<QOpenGLVertexArrayObject> vao;
 	std::unique_ptr<QOpenGLBuffer> vbo;
 	//! Binds actual VAO if it's supported, sets up the relevant state manually otherwise.
