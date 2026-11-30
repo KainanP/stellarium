@@ -19,6 +19,7 @@ screen_w                            = 1024
 screen_h                            = 768
 screen_x                            = 0
 screen_y                            = 0
+maximized                           = false
 minimum_fps                         = 18
 maximum_fps                         = 10000
 #viewport_effect                     = sphericMirrorDistorter

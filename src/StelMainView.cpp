@@ -1681,11 +1681,12 @@ void StelMainView::changeEvent(QEvent* event)
 	if (event->type() == QEvent::WindowStateChange && StelApp::isInitialized() && !isFullScreen())
 	{
 		StelApp::immediateSave("video/maximized", isMaximized());
-		if (isMaximized())
+		// The resize and move events of maximizing may arrive before the state change and have stored the maximized geometry.
+		// Store the normal geometry again, so that the window gets it back when it leaves the maximized state.
+		// normalGeometry() may be invalid on platforms that do not track it; then keep what was stored.
+		const QRect normalGeom = isMaximized() ? normalGeometry() : QRect();
+		if (normalGeom.isValid())
 		{
-			// The resize and move events of maximizing may arrive before the state change and have stored the maximized geometry.
-			// Store the normal geometry again, so that the window gets it back when it leaves the maximized state.
-			const QRect normalGeom = normalGeometry();
 			const QPoint framePos = normalGeom.topLeft() - (geometry().topLeft() - frameGeometry().topLeft());
 			const qreal dpp = devicePixelRatio();
 			StelApp::immediateSave("video/screen_w", int(std::lround(normalGeom.width()*dpp)));
