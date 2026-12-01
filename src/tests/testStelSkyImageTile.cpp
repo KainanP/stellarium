@@ -104,6 +104,10 @@ void TestStelSkyImageTile::noLoadingBarWhilePanning()
 		selected.insert(static_cast<double>(lon), tiles.back().get());
 	}
 
+	// Looking away from all the tiles (at the pole): nothing to load yet, and the first load is not over.
+	QVERIFY(layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, false).isEmpty());
+	QCOMPARE(loading.size(), 0);
+
 	// Loading the layer: the bar is shown until the tiles in view are loaded.
 	const auto viewAt = [](int lon) { Vec3d v; StelUtils::spheToRect(lon*M_PI_180, 0., v); return SphericalCap(v, std::cos(30.*M_PI_180)); };
 	const QList<StelSkyImageTile*> firstView = layer.selectTilesToDrawAndUpdateProgress(selected, viewAt(0), false);
