@@ -1545,7 +1545,10 @@ void ConfigurationDialog::saveAllSettings()
 		// A maximized window is restored maximized. Store the geometry of the normal window, which is used when leaving that state.
 		const bool maximized = mainWindow.isMaximized();
 		conf->setValue("video/maximized", maximized);
-		const QRect normalGeom = maximized ? mainWindow.normalGeometry() : mainWindow.geometry();
+		// normalGeometry() may be invalid on platforms that do not track it; then fall back to the current geometry.
+		QRect normalGeom = maximized ? mainWindow.normalGeometry() : mainWindow.geometry();
+		if (!normalGeom.isValid())
+			normalGeom = mainWindow.geometry();
 		const QPoint frameOffset = mainWindow.geometry().topLeft() - mainWindow.frameGeometry().topLeft();
 		conf->setValue("video/screen_w", int(std::lround(normalGeom.width() * mainWindow.devicePixelRatio())));
 		conf->setValue("video/screen_h", int(std::lround(normalGeom.height() * mainWindow.devicePixelRatio())));
