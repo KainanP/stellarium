@@ -4017,7 +4017,7 @@ void Planet::draw(StelCore* core, float maxMagLabels, const QFont& planetNameFon
 		if (!cutDimObjects)
 			draw3dModel(core,transfo,static_cast<float>(screenRd), eclipseFactor);
 	}
-	// A body under one pixel whose centre is off screen cannot reach into the viewport.
+	// A body under one pixel whose centre is off screen cannot reach meaningfully into the viewport.
 	else if (screenRd > 1. && diskReachesViewport(ss->getDrawProjectorJ2000(core), getJ2000EquatorialPos(core), (rings ? rings->getSize() : equatorialRadius) * sphereScale,
 						      (StelCore::matVsop87ToJ2000 * getRotEquatorialToVsop87()).multiplyWithoutTranslation(Vec3d(0., 0., 1.)), oneMinusOblateness))
 	{
