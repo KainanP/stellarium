@@ -45,6 +45,7 @@ private slots:
 	void testConsistency();
 	void testLoading();
 	void testEnlarge();
+	void testEnlargeDegenerate();
 	void benchmarkContains();
 	void benchmarkCheckValid();
 	void benchmarkSphericalCap();

@@ -311,6 +311,51 @@ void TestStelSphericalGeometry::testEnlarge()
 	}
 }
 
+void TestStelSphericalGeometry::testEnlargeDegenerate()
+{
+	const Vec3d vx(1,0,0), vy(0,1,0), vz(0,0,1);
+	const double margin = 0.1;
+
+	// All-sky region (bounding cap d=-2): stays all-sky
+	SphericalRegionP allSky = AllSkySphericalRegion::staticInstance->getEnlarged(margin);
+	QVERIFY(allSky->contains(vx));
+	QVERIFY(allSky->contains(-vx));
+	QVERIFY(allSky->contains(vz));
+	QVERIFY(allSky->intersects(SphericalCap(vy, 0.99)));
+
+	// Empty region (bounding cap d=2): stays empty
+	SphericalRegionP empty = EmptySphericalRegion::staticInstance->getEnlarged(margin);
+	QCOMPARE(empty->getType(), SphericalRegion::Empty);
+	QVERIFY(!empty->contains(vx));
+
+	// Empty polygons: their bounding caps are sentinels too (d=2 when emptied, d=-2 when default-constructed)
+	SphericalRegionP nothingLeft = bigSquare.getSubtraction(bigSquare);
+	QVERIFY(nothingLeft->isEmpty());
+	SphericalRegionP nothingLeftEnlarged = nothingLeft->getEnlarged(margin);
+	QVERIFY(nothingLeftEnlarged->isEmpty());
+	QVERIFY(!nothingLeftEnlarged->contains(vx));
+	QVERIFY(!nothingLeftEnlarged->intersects(SphericalCap(vx, 0.)));
+	SphericalPolygon defaultPolygon;
+	QVERIFY(defaultPolygon.isEmpty());
+	SphericalRegionP defaultEnlarged = defaultPolygon.getEnlarged(margin);
+	QVERIFY(defaultEnlarged->isEmpty());
+	QVERIFY(!defaultEnlarged->contains(vx));
+	QVERIFY(!defaultEnlarged->contains(-vz));
+
+	// Caps whose d is a rounding error outside [-1,1]
+	SphericalRegionP point = SphericalCap(vx, 1.+1e-15).getEnlarged(margin);
+	QVERIFY(point->contains(vx));
+	QVERIFY(point->contains(Vec3d(std::cos(0.9*margin), std::sin(0.9*margin), 0.)));
+	QVERIFY(!point->contains(Vec3d(std::cos(1.1*margin), std::sin(1.1*margin), 0.)));
+	SphericalRegionP almostAllSky = SphericalCap(vx, -1.-1e-15).getEnlarged(margin);
+	QVERIFY(almostAllSky->contains(-vx));
+	QVERIFY(almostAllSky->contains(vy));
+
+	// Nothing may come out as NaN
+	const SphericalCap c1 = allSky->getBoundingCap(), c2 = point->getBoundingCap(), c3 = almostAllSky->getBoundingCap();
+	QVERIFY(!std::isnan(c1.d) && !std::isnan(c2.d) && !std::isnan(c3.d));
+}
+
 void TestStelSphericalGeometry::testSphericalPolygon()
 {
 	SphericalRegionP holySquare2 = bigSquare.getSubtraction(smallSquare);

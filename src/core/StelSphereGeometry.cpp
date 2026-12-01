@@ -91,10 +91,18 @@ QByteArray SphericalRegion::toJSON() const
 SphericalRegionP SphericalRegion::getEnlarged(double margin) const
 {
 	Q_ASSERT(margin>=0);
+	// Enlarging nothing still gives nothing. The bounding caps of empty regions are sentinels
+	// (d=2 for the empty region and an empty polygon, d=-2 for a default-constructed polygon),
+	// which the clamp below would turn into a real cap or the whole sky.
+	// Caps are left to the clamp: SphericalCap::isEmpty() is d>=1, which includes point caps.
+	if (getType()!=SphericalRegion::Cap && isEmpty())
+		return EmptySphericalRegion::staticInstance;
 	if (margin>=M_PI)
 		return SphericalRegionP(new AllSkySphericalRegion());
 	const SphericalCap& cap = getBoundingCap();
-	double newRadius = std::acos(cap.d)+margin;
+	// The all-sky bounding cap has d=-2, and rounding can put d of a real cap slightly outside [-1,1]:
+	// clamp it, or acos() returns NaN and the result is a NaN cap that contains nothing.
+	double newRadius = std::acos(qBound(-1., cap.d, 1.))+margin;
 	if (newRadius>=M_PI)
 		return SphericalRegionP(new AllSkySphericalRegion());
 	return SphericalRegionP(new SphericalCap(cap.n, std::cos(newRadius)));
