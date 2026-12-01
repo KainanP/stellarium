@@ -77,14 +77,88 @@ void TestStelSkyImageTile::progressCountsOnlyTilesInView()
 	selected.insert(0.1, inView.get());
 	selected.insert(0.2, outOfView.get());
 
-	QVERIFY(layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap) == QList<StelSkyImageTile*>({inView.get()}));
+	QVERIFY(layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, false) == QList<StelSkyImageTile*>({inView.get()}));
 	QCOMPARE(loading.size(), 1);
 	QCOMPARE(loading.last().at(0).toBool(), true);
 
 	// The texture in view is loaded. The other one is never requested, so the loading is over.
 	setTextureLoaded(inView.get(), true);
-	QVERIFY(layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap) == QList<StelSkyImageTile*>({inView.get()}));
+	QVERIFY(layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, false) == QList<StelSkyImageTile*>({inView.get()}));
 	QCOMPARE(loading.size(), 2);
+	QCOMPARE(loading.last().at(0).toBool(), false);
+}
+
+void TestStelSkyImageTile::noLoadingBarWhilePanning()
+{
+	StelSkyImageTile layer;
+	QSignalSpy loading(&layer, &StelSkyLayer::loadingStateChanged);
+
+	// Tiles along a great circle, 30 deg apart. The view is 60 deg wide, so it holds 2 or 3 of them.
+	std::vector<std::unique_ptr<StelSkyImageTile>> tiles;
+	QMultiMap<double, StelSkyImageTile*> selected;
+	for (int lon = 0; lon < 360; lon += 30)
+	{
+		Vec3d v;
+		StelUtils::spheToRect(lon*M_PI_180, 0., v);
+		tiles.emplace_back(makeTile(v));
+		selected.insert(static_cast<double>(lon), tiles.back().get());
+	}
+
+	// Loading the layer: the bar is shown until the tiles in view are loaded.
+	const auto viewAt = [](int lon) { Vec3d v; StelUtils::spheToRect(lon*M_PI_180, 0., v); return SphericalCap(v, std::cos(30.*M_PI_180)); };
+	const QList<StelSkyImageTile*> firstView = layer.selectTilesToDrawAndUpdateProgress(selected, viewAt(0), false);
+	QVERIFY(!firstView.isEmpty());
+	QCOMPARE(loading.size(), 1);
+	QCOMPARE(loading.last().at(0).toBool(), true);
+	for (auto* tile : firstView)
+		setTextureLoaded(tile, true);
+	layer.selectTilesToDrawAndUpdateProgress(selected, viewAt(0), false);
+	QCOMPARE(loading.size(), 2);
+	QCOMPARE(loading.last().at(0).toBool(), false);
+
+	// Panning: the tiles coming into view are loaded on demand, without showing the bar again.
+	for (int lon = 10; lon <= 360; lon += 10)
+	{
+		const QList<StelSkyImageTile*> inView = layer.selectTilesToDrawAndUpdateProgress(selected, viewAt(lon), false);
+		for (auto* tile : inView)
+			setTextureLoaded(tile, true);
+		layer.selectTilesToDrawAndUpdateProgress(selected, viewAt(lon), false);
+	}
+	QCOMPARE(loading.size(), 2);
+}
+
+void TestStelSkyImageTile::firstLoadingWaitsForSubTileJson()
+{
+	StelSkyImageTile layer;
+	QSignalSpy loading(&layer, &StelSkyLayer::loadingStateChanged);
+
+	// A remote survey: the coarse tile is in view, and the JSON of its sub-tile is still downloading.
+	const std::unique_ptr<StelSkyImageTile> coarse(makeTile(viewCenter)), subTile(makeTile(viewCenter));
+	subTile->downloading = true;
+	QMultiMap<double, StelSkyImageTile*> selected;
+	bool jsonPending = false;
+	subTile->getTilesToDraw(selected, jsonPending, Q_NULLPTR, SphericalRegionP(new AllSkySphericalRegion()), 0.f);
+	QVERIFY(selected.isEmpty());
+	QVERIFY(jsonPending);
+	selected.insert(1., coarse.get());
+
+	layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, jsonPending);
+	QCOMPARE(loading.size(), 1);
+	QCOMPARE(loading.last().at(0).toBool(), true);
+	setTextureLoaded(coarse.get(), true);
+	layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, jsonPending);
+	QCOMPARE(loading.size(), 2);
+	QCOMPARE(loading.last().at(0).toBool(), false);
+
+	// The JSON has arrived: the texture of the sub-tile is loaded with the bar, as on the first frames.
+	subTile->downloading = false;
+	selected.insert(0.1, subTile.get());
+	layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, false);
+	QCOMPARE(loading.size(), 3);
+	QCOMPARE(loading.last().at(0).toBool(), true);
+	setTextureLoaded(subTile.get(), true);
+	layer.selectTilesToDrawAndUpdateProgress(selected, viewportCap, false);
+	QCOMPARE(loading.size(), 4);
 	QCOMPARE(loading.last().at(0).toBool(), false);
 }
 

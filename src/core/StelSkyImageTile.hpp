@@ -158,7 +158,8 @@ private:
 
 	//! Return the list of tiles which should be drawn.
 	//! @param result a map containing resolution, pointer to the tiles
-	void getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& result, StelCore* core, const SphericalRegionP& viewPortPoly, float limitLuminance, bool recheckIntersect=true);
+	//! @param jsonPending set to true if a tile reached is still downloading its JSON description
+	void getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& result, bool& jsonPending, StelCore* core, const SphericalRegionP& viewPortPoly, float limitLuminance, bool recheckIntersect=true);
 
 	//! Of the @p tiles selected by getTilesToDraw(), return in drawing order those that the painter may draw:
 	//! the tiles without polygons, and those with a polygon for which StelPainter::mayDrawSphericalRegion() is true.
@@ -168,7 +169,14 @@ private:
 
 	//! Return tilesInView(@p tiles, @p viewportCap), and update the loading progress with these tiles only:
 	//! the textures of the other tiles are not requested, so they must not hold the loading bar open.
-	QList<StelSkyImageTile*> selectTilesToDrawAndUpdateProgress(const QMultiMap<double, StelSkyImageTile*>& tiles, const SphericalCap& viewportCap);
+	//! The progress is updated only until the tiles in view have all been loaded once, so that the loading bar
+	//! is not shown again for the textures loaded on demand while panning.
+	//! @param subTileJsonPending true if getTilesToDraw() met a tile still downloading its JSON description:
+	//! the first loading is not over until its textures are known.
+	QList<StelSkyImageTile*> selectTilesToDrawAndUpdateProgress(const QMultiMap<double, StelSkyImageTile*>& tiles, const SphericalCap& viewportCap, bool subTileJsonPending);
+
+	//! Set when the tiles in view have all been loaded once, see selectTilesToDrawAndUpdateProgress()
+	bool firstLoadingDone;
 
 	//! Draw the image on the screen.
 	//! @return true if the tile was actually displayed

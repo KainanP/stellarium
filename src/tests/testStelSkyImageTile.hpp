@@ -33,6 +33,8 @@ Q_OBJECT
 private slots:
 	void tilesOutOfViewAreSkipped();
 	void progressCountsOnlyTilesInView();
+	void noLoadingBarWhilePanning();
+	void firstLoadingWaitsForSubTileJson();
 	void tilesDrawnByThePainterAreKept_data();
 	void tilesDrawnByThePainterAreKept();
 	void centerTileSurvivesWideFisheye();

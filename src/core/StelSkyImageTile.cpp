@@ -49,6 +49,7 @@ void StelSkyImageTile::initCtor()
 	withAberration = true;
 	decimation = 1;
 	flagVisible = true;
+	firstLoadingDone = false;
 }
 
 // Constructor
@@ -95,19 +96,20 @@ void StelSkyImageTile::draw(StelCore* core, StelPainter& sPainter, float opacity
 
 	const float limitLuminance = core->getSkyDrawer()->getLimitLuminance();
 	QMultiMap<double, StelSkyImageTile*> result;
+	bool subTileJsonPending = false;
 	// TODO: adjust that viewportconvexpolygon by aberration to select the right tiles.
 	// I thought the viewportpolygon needs to be enlarged just a bit. (I use 20 arcseconds here as estimate of max. aberration from earth.)
 	//getTilesToDraw(result, core, prj->getViewportConvexPolygon(0,0)->getEnlarged(20./3600.*M_PI_180 *core->getAberrationFactor()), limitLuminance, true);
 	// But it seems not even the AllSky region prevents clipping, so it must be caused somewhere else.
 //	const SphericalCap& hp = prj->getBoundingCap();
 //	getTilesToDraw(result, core, SphericalRegionP(new SphericalCap(hp)), limitLuminance, true);
-	getTilesToDraw(result, core, SphericalRegionP(new AllSkySphericalRegion()), limitLuminance, true);
+	getTilesToDraw(result, subTileJsonPending, core, SphericalRegionP(new AllSkySphericalRegion()), limitLuminance, true);
 
 	// The tiles are selected on the whole sky (see above), but a tile is only drawn, and so its texture
 	// only requested, if StelPainter::drawSphericalRegion() may draw one of its polygons with this painter.
 	// Otherwise the textures of all the tiles of the sky whose resolution limit is reached would be requested
 	// in every frame, delaying textures that are in view, although the painter would draw none of them.
-	const QList<StelSkyImageTile*> toDraw = selectTilesToDrawAndUpdateProgress(result, sPainter.getProjector()->getBoundingCap());
+	const QList<StelSkyImageTile*> toDraw = selectTilesToDrawAndUpdateProgress(result, sPainter.getProjector()->getBoundingCap(), subTileJsonPending);
 
 	sPainter.setBlending(true, GL_ONE, GL_ONE);
 	for (auto* tile : toDraw)
@@ -140,19 +142,26 @@ QList<StelSkyImageTile*> StelSkyImageTile::tilesInView(const QMultiMap<double, S
 	return inView;
 }
 
-QList<StelSkyImageTile*> StelSkyImageTile::selectTilesToDrawAndUpdateProgress(const QMultiMap<double, StelSkyImageTile*>& tiles, const SphericalCap& viewportCap)
+QList<StelSkyImageTile*> StelSkyImageTile::selectTilesToDrawAndUpdateProgress(const QMultiMap<double, StelSkyImageTile*>& tiles, const SphericalCap& viewportCap, bool subTileJsonPending)
 {
 	const QList<StelSkyImageTile*> toDraw = tilesInView(tiles, viewportCap);
+	// The loading progress is only shown until the tiles in view are loaded for the first time. After that,
+	// the textures are loaded on demand when their tiles come into view, and the bar would blink at each pan.
+	if (firstLoadingDone)
+		return toDraw;
 	int numToBeLoaded=0;
 	for (const auto* t : toDraw)
 		if (t->isReadyToDisplay()==false)
 			++numToBeLoaded;
 	updatePercent(static_cast<int>(toDraw.size()), numToBeLoaded);
+	// A sub-tile whose JSON is still downloading may bring more textures to load (e.g. a remote survey)
+	if (!toDraw.isEmpty() && numToBeLoaded==0 && !subTileJsonPending)
+		firstLoadingDone = true;
 	return toDraw;
 }
 
 // Return the list of tiles which should be drawn.
-void StelSkyImageTile::getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& result, StelCore* core, const SphericalRegionP& viewPortPoly, float limitLuminance, bool recheckIntersect)
+void StelSkyImageTile::getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& result, bool& jsonPending, StelCore* core, const SphericalRegionP& viewPortPoly, float limitLuminance, bool recheckIntersect)
 {
 #ifndef NDEBUG
 	// When this method is called, we can assume that:
@@ -178,6 +187,7 @@ void StelSkyImageTile::getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& resu
 	if (downloading)
 	{
 		//qDebug() << "Downloading " << contructorUrl;
+		jsonPending = true;
 		return;
 	}
 
@@ -292,7 +302,7 @@ void StelSkyImageTile::getTilesToDraw(QMultiMap<double, StelSkyImageTile*>& resu
 		// Try to add the subtiles
 		for (auto* tile : std::as_const(subTiles))
 		{
-			qobject_cast<StelSkyImageTile*>(tile)->getTilesToDraw(result, core, viewPortPoly, limitLuminance, !fullInScreen);
+			qobject_cast<StelSkyImageTile*>(tile)->getTilesToDraw(result, jsonPending, core, viewPortPoly, limitLuminance, !fullInScreen);
 		}
 	}
 	else
