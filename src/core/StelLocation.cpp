@@ -244,16 +244,21 @@ Vec3d StelLocation::pointAtDistanceDegrees(const double centerLon, const double 
 // Compute great-circle distance between two locations
 float StelLocation::distanceDegrees(const float long1, const float lat1, const float long2, const float lat2)
 {
-	static const float DEGREES=M_PIf/180.0f;
-	return std::acos( std::sin(lat1*DEGREES)*std::sin(lat2*DEGREES) +
-			  std::cos(lat1*DEGREES)*std::cos(lat2*DEGREES) *
-			  std::cos((long1-long2)*DEGREES) ) / DEGREES;
+	const double phi1=static_cast<double>(lat1)*M_PI_180, phi2=static_cast<double>(lat2)*M_PI_180;
+	const double dLambda=static_cast<double>(long1-long2)*M_PI_180;
+	const double cosDist=std::sin(phi1)*std::sin(phi2) + std::cos(phi1)*std::cos(phi2)*std::cos(dLambda);
+	// Rounding can push cosDist slightly outside [-1,1] for identical or antipodal points: acos() would give NaN.
+	return static_cast<float>(std::acos(qBound(-1., cosDist, 1.))*M_180_PI);
 }
 double StelLocation::distanceKm(const Planet& planet, const double long1, const double lat1, const double long2, const double lat2)
 {
+	return distanceKm(planet.getEquatorialRadius()*AU, 1.0 - planet.getOneMinusOblateness(), long1, lat1, long2, lat2);
+}
+double StelLocation::distanceKm(const double equatorialRadiusKm, const double flattening, const double long1, const double lat1, const double long2, const double lat2)
+{
 	static const double DEGREES=M_PI/180.0;
-	const double f = 1.0 - planet.getOneMinusOblateness(); // flattening
-	const double a = planet.getEquatorialRadius()*AU;
+	const double f = flattening;
+	const double a = equatorialRadiusKm;
 
 	const double F = (lat1+lat2)*0.5*DEGREES;
 	const double G = (lat1-lat2)*0.5*DEGREES;
@@ -261,6 +266,9 @@ double StelLocation::distanceKm(const Planet& planet, const double long1, const 
 
 	const double sinG=sin(G), cosG=cos(G), sinF=sin(F), cosF=cos(F), sinL=sin(L), cosL=cos(L);
 	const double S  = sinG*sinG*cosL*cosL+cosF*cosF*sinL*sinL;
+	// Identical points: S=0, and R below would be 0/0.
+	if (S<=0.)
+		return 0.;
 	const double C  = cosG*cosG*cosL*cosL+sinF*sinF*sinL*sinL;
 	const double om = atan(sqrt(S/C));
 	const double R  = sqrt(S*C)/om;

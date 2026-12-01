@@ -27,6 +27,7 @@
 
 #include "StelUtils.hpp"
 #include "VecMath.hpp"
+#include "StelLocation.hpp"
 
 #define ERROR_LOW_LIMIT 1e-3
 #define ERROR_MID_LIMIT 1e-4
@@ -804,4 +805,31 @@ void TestComputations::testIsWithin()
 		.arg(QString::number(k,'f',3), QString::number(i,'f',3), QString::number(j,'f',3))));
 	QVERIFY2( StelUtils::isWithin(j, j, k), qPrintable(QString("%1 in [%2, %3]")
 		.arg(QString::number(j,'f',3), QString::number(j,'f',3), QString::number(k,'f',3))));
+}
+
+void TestComputations::testLocationDistances()
+{
+	// Same and antipodal points used to give NaN (acos of a value just outside [-1,1]).
+	// With g++ -O2 on x86-64 the old float code gave NaN for -122.42/37.77 (San Francisco) and for 4320 of the 65160 points of the
+	// integer degree grid, and 0.0198 degrees instead of 0 for 10/45.
+	const QList<QPair<float,float>> points = { {2.35f, 48.85f}, {0.f, 0.f}, {-71.06f, 42.36f}, {151.21f, -33.87f}, {37.62f, 55.75f}, {-122.42f, 37.77f}, {139.69f, 35.69f}, {0.f, 90.f}, {10.f, 45.f} };
+	for (const auto &p : points)
+	{
+		const float same = StelLocation::distanceDegrees(p.first, p.second, p.first, p.second);
+		QVERIFY2(!std::isnan(same), qPrintable(QString("NaN for the same point %1/%2").arg(p.first).arg(p.second)));
+		QVERIFY(same < 0.01f);
+		const float antiLong = p.first > 0.f ? p.first-180.f : p.first+180.f;
+		const float anti = StelLocation::distanceDegrees(p.first, p.second, antiLong, -p.second);
+		QVERIFY2(!std::isnan(anti), qPrintable(QString("NaN for the antipode of %1/%2").arg(p.first).arg(p.second)));
+		QVERIFY(anti > 179.99f);
+
+		const double sameKm = StelLocation::distanceKm(6378.14, 1./298.257, p.first, p.second, p.first, p.second);
+		QVERIFY2(!std::isnan(sameKm), qPrintable(QString("NaN km for the same point %1/%2").arg(p.first).arg(p.second)));
+		QCOMPARE(sameKm, 0.);
+	}
+	// Ordinary distances keep their values: 90 degrees, and Meeus, Astronomical Algorithms, ex. 11.c (Paris-Washington, 6181.63 km).
+	QVERIFY(qAbs(StelLocation::distanceDegrees(0.f, 0.f, 90.f, 0.f) - 90.f) < 1e-4f);
+	const double paris[2] = {2.+20./60.+14./3600., 48.+50./60.+11./3600.};
+	const double washington[2] = {-(77.+3./60.+56./3600.), 38.+55./60.+17./3600.};
+	QVERIFY(qAbs(StelLocation::distanceKm(6378.14, 1./298.257, paris[0], paris[1], washington[0], washington[1]) - 6181.63) < 0.01);
 }
